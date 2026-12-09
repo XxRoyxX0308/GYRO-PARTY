@@ -6,6 +6,9 @@ import { CARS, CAR_BY_ID, buildCar } from './cars.js';
 import { ITEM_INFO, makeProp, missileModel, mineModel, bulletModel, itemBoxModel } from './items.js';
 import { buildTrackScene, buildArenaScene } from './world.js';
 import { CHARGE_T } from './physics.js';
+import { trackName } from './lang.js';
+
+const { t: tr } = window.I18N; // 這個檔案裡 t 常常是別的東西，翻譯用 tr
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -18,7 +21,6 @@ const now = () => performance.now() / 1000;
 const LAP_CHOICES = [1, 2, 3, 4, 5];
 const END_WAIT = { race: 30, parkour: 45 };
 const RANDOM = 'random';
-const RANDOM_NAME = '🎲 隨機';
 const MAX_RACE = 600;
 const ITEM_DUR = { rocket: 2.6, shield: 9, tesla: 1.8 };
 const DRIFT_COL = [null, [70, 176, 255], [255, 160, 48], [208, 112, 255]];
@@ -47,36 +49,31 @@ const TEMPLATE = `
   <canvas class="race-hud"></canvas>
   <aside class="race-panel glass" id="rp">
     <div class="rp-join" id="rp-join"></div>
-    <div class="rp-title"><span class="ic">🏎️</span><div><b>體感賽車</b><small>TILT RACER</small></div></div>
-    <div class="rp-row"><span>模式</span><div class="seg" id="rp-mode"></div></div>
-    <div class="rp-tracks" id="rp-tracks"></div>
-    <div class="rp-row" id="rp-laps-row"><span>圈數</span><div class="seg" id="rp-laps"></div></div>
+    <div class="rp-title"><span class="ic">🏎️</span><div><b data-i18n="race.title"></b><small data-i18n="race.tag"></small></div></div>
+    <div class="rp-row"><span data-i18n="race.mode"></span><div class="seg" id="rp-mode"></div></div>
+    <div class="rp-row rp-row-top"><span data-i18n="race.track"></span><div class="rp-tracks" id="rp-tracks"></div></div>
+    <div class="rp-row" id="rp-laps-row"><span data-i18n="race.laps"></span><div class="seg" id="rp-laps"></div></div>
     <div class="rp-players" id="rp-players"></div>
-    <button class="btn-primary" id="rp-start" disabled>等待玩家選車…</button>
-    <div class="rp-btns">
-      <button class="btn-ghost" id="rp-bot">＋ 電腦玩家</button>
-      <button class="btn-ghost" id="rp-back">← 換遊戲</button>
+    <div class="rp-bottom">
+      <button class="btn-primary" id="rp-start" disabled></button>
+      <div class="rp-btns">
+        <button class="btn-ghost" id="rp-bot" data-i18n="race.addBot"></button>
+        <button class="btn-ghost" id="rp-back" data-i18n="race.back"></button>
+      </div>
     </div>
-    <div class="rp-help">
-      手機<b>橫拿</b>像方向盤：<b>左右轉</b>＝轉向、<b>往前傾</b>＝油門、<b>往後傾</b>＝煞車（一直往後倒到底才會慢慢倒車）<br>
-      按住<b>左半邊</b>＝甩尾，<b>右半邊</b>＝用道具／跳躍<br>
-      在這裡等的時候按住右半邊蓄力跳，<b>壓扁別人！</b>
-    </div>
-    <div class="sub-hint"><kbd>Enter</kbd> 開始 · <kbd>B</kbd> 加電腦 · <kbd>M</kbd> 鍵盤玩家 · <kbd>Esc</kbd> 回上一步</div>
   </aside>
   <div class="race-center" id="rc"></div>
   <div class="race-results hidden" id="rr">
     <div class="results-box glass">
-      <h2 id="rr-title">🏁 比賽結果</h2>
+      <h2 id="rr-title"></h2>
       <div class="res-list" id="rr-list"></div>
       <div class="res-btns">
-        <button class="btn-primary" id="rr-again">再比一場（回選車）</button>
-        <button class="btn-ghost" id="rr-hub">換遊戲</button>
+        <button class="btn-primary" id="rr-again" data-i18n="race.againSel"></button>
+        <button class="btn-ghost" id="rr-hub" data-i18n="common.switchGame"></button>
       </div>
-      <div class="sub-hint">手機上也可以按 · <kbd>Esc</kbd> 回選車</div>
     </div>
   </div>
-  <div class="race-load hidden" id="rload">建造賽道中…</div>
+  <div class="race-load hidden" id="rload"></div>
 </div>`;
 
 /* ------------------------------------------------------------------ */
@@ -182,6 +179,7 @@ export function create(api) {
   const SFX = window.SFX;
   const root = api.root;
   root.innerHTML = TEMPLATE;
+  I18N.apply(root);
   const $ = (id) => root.querySelector('#' + id);
   const cvGL = root.querySelector('.race-gl');
   const cvHud = root.querySelector('.race-hud');
@@ -421,7 +419,7 @@ export function create(api) {
     if (R.phase !== 'select') return;
     if (!readyState().ok) return;
     R.curTrack = pickTrack();
-    $('rload').innerHTML = `<small>本場賽道</small>${esc(R.curTrack.name)}<small>建造賽道中…</small>`;
+    $('rload').innerHTML = `<small>${tr('race.thisTrack')}</small>${esc(trackName(R.curTrack.id))}<small>${tr('race.building')}</small>`;
     $('rload').classList.remove('hidden');
     // 讓「建造賽道中」先畫出來
     setTimeout(startRace, 30);
@@ -518,7 +516,7 @@ export function create(api) {
       lap: c.lap,
       cp: c.cp,
     }));
-    showCenter(forced ? '比賽中止' : '比賽結束！', '', 1500);
+    showCenter(tr(forced ? 'race.aborted' : 'race.over'), '', 1500);
     SFX.end();
     stopEngine();
     pushState();
@@ -540,15 +538,15 @@ export function create(api) {
       row.style.animationDelay = `${i * 0.12}s`;
       const car = CAR_BY_ID[pp.carId] || CARS[0];
       let stats;
-      if (R.sim.mode === 'race') stats = `${car.name} · 最快一圈 ${fmtTime(r.best)} · 道具 ${r.items} 個 · 命中 ${r.hits} 次`;
-      else stats = `${car.name} · 掉下去 ${r.falls} 次 · 存檔點 ${r.cp + 1}/${R.trackT.cps.length}`;
-      row.innerHTML = `<div class="rk">${medal}</div><div class="pn">P${pp.hub.slot + 1}</div><div><div class="nm"></div><div class="stats"></div></div><div class="sc">${r.fin ? fmtTime(r.time) : '<small>未完成</small>'}</div>`;
+      if (R.sim.mode === 'race') stats = tr('race.stats', { car: car.name, best: fmtTime(r.best), items: r.items, hits: r.hits });
+      else stats = tr('race.statsPk', { car: car.name, falls: r.falls, cp: r.cp + 1, cps: R.trackT.cps.length });
+      row.innerHTML = `<div class="rk">${medal}</div><div class="pn">P${pp.hub.slot + 1}</div><div><div class="nm"></div><div class="stats"></div></div><div class="sc">${r.fin ? fmtTime(r.time) : `<small>${tr('race.dnf')}</small>`}</div>`;
       row.querySelector('.nm').textContent = pp.hub.name;
       row.querySelector('.stats').textContent = stats;
       el.appendChild(row);
       api.send(pp.hub, { t: 'rr', rank: r.rank, of, time: r.time, fin: r.fin, best: r.best });
     });
-    $('rr-title').textContent = R.sim.mode === 'race' ? '🏁 比賽結果' : '🏁 跑酷結果';
+    $('rr-title').textContent = tr(R.sim.mode === 'race' ? 'race.results' : 'race.resultsPk');
     $('rr').classList.remove('hidden');
     SFX.fanfare();
     pushState();
@@ -558,22 +556,22 @@ export function create(api) {
   function renderPanel() {
     const mode = $('rp-mode');
     mode.innerHTML = '';
-    for (const [id, label] of [['race', '🏁 競速賽'], ['parkour', '🦘 跑酷賽']]) {
+    for (const [id, label] of [['race', tr('race.modeRace')], ['parkour', tr('race.modeParkour')]]) {
       const b = document.createElement('button');
       b.textContent = label;
       b.classList.toggle('on', R.mode === id);
       b.onclick = () => setSettings({ mode: id });
       mode.appendChild(b);
     }
-    const tr = $('rp-tracks');
-    tr.innerHTML = '';
+    const trEl = $('rp-tracks');
+    trEl.innerHTML = '';
     const pool = TRACKS.filter((x) => x.mode === R.mode);
-    for (const t of [{ id: RANDOM, name: RANDOM_NAME, desc: `每場從 ${pool.length} 條賽道裡隨機抽一條` }, ...pool]) {
+    for (const t of [{ id: RANDOM }, ...pool]) {
       const b = document.createElement('button');
       b.className = 'rp-track' + (R.trackBy[R.mode] === t.id ? ' on' : '') + (t.id === RANDOM ? ' rnd' : '');
-      b.innerHTML = `<b>${esc(t.name)}</b><span>${esc(t.desc)}</span>`;
+      b.textContent = trackName(t.id);
       b.onclick = () => setSettings({ track: t.id });
-      tr.appendChild(b);
+      trEl.appendChild(b);
     }
     $('rp-laps-row').classList.toggle('hidden', R.mode !== 'race');
     const laps = $('rp-laps');
@@ -593,18 +591,18 @@ export function create(api) {
       const d = document.createElement('div');
       d.className = 'rp-pl' + (p.connected ? '' : ' off') + (car ? ' ready' : '');
       d.style.setProperty('--c', p.col.hex);
-      d.innerHTML = `<i>P${p.slot + 1}</i><div><b></b><span></span></div>${p.virtual ? '<button title="移除">✕</button>' : ''}`;
+      d.innerHTML = `<i>P${p.slot + 1}</i><div><b></b><span></span></div>${p.virtual ? `<button title="${tr('race.remove')}">✕</button>` : ''}`;
       d.querySelector('b').textContent = p.name;
-      d.querySelector('span').textContent = !p.connected ? '斷線中…' : car ? `✔ ${car.name}` : '手機選車中…';
+      d.querySelector('span').textContent = !p.connected ? tr('hub.disc') : car ? `✔ ${car.name}` : tr('race.picking');
       const x = d.querySelector('button');
       if (x) x.onclick = () => api.removePlayer(p);
       pl.appendChild(d);
     }
-    if (!hubPlayers().length) pl.innerHTML = '<div class="rp-empty">掃描 QR code 加入，在手機上選車</div>';
+    if (!hubPlayers().length) pl.innerHTML = `<div class="rp-empty">${tr('race.empty')}</div>`;
     const rs = readyState();
     const b = $('rp-start');
     b.disabled = !rs.ok;
-    b.textContent = rs.ok ? `開始比賽 ▶（${rs.n} 台）` : rs.n ? `等待 ${rs.waiting} 人選車…` : '等待玩家選車…';
+    b.textContent = rs.ok ? tr('race.startN', { n: rs.n }) : rs.n ? tr('race.waitN', { n: rs.waiting }) : tr('race.waitCars');
   }
 
   function setSettings(m) {
@@ -647,12 +645,12 @@ export function create(api) {
       phase: R.phase === 'loading' ? 'select' : R.phase,
       mode: R.mode,
       track: R.trackBy[R.mode],
-      now: racingPhase() && R.curTrack ? R.curTrack.name : null,
+      now: racingPhase() && R.curTrack ? R.curTrack.id : null, // 名字由手機依自己的語言顯示
       laps: R.laps,
       tracks: [
-        { id: RANDOM, name: RANDOM_NAME, mode: 'race' },
-        { id: RANDOM, name: RANDOM_NAME, mode: 'parkour' },
-        ...TRACKS.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
+        { id: RANDOM, mode: 'race' },
+        { id: RANDOM, mode: 'parkour' },
+        ...TRACKS.map((t) => ({ id: t.id, mode: t.mode })),
       ],
       taken,
       names,
@@ -833,7 +831,7 @@ export function create(api) {
       switch (e.k) {
         case 'item': {
           const I = ITEM_INFO[e.id];
-          say(pp, `${I.icon} ${I.name}！`, I.col, 1.8, true);
+          say(pp, `${I.icon} ${I.name}!`, I.col, 1.8, true);
           sendEv(pp, { k: 'item', id: e.id });
           SFX.item();
           if (c) burst(glow, c.x, c.y + 1.5, c.z, 18, 8, 0.5, 0.5, 0.1, [255, 230, 120], 0.9);
@@ -850,9 +848,9 @@ export function create(api) {
           break;
         case 'hit': {
           const by = PP.get(e.by);
-          const what = { spin: '被打中', zap: '被電到', blast: '被炸飛', punch: '被揍飛', squash: '被壓扁' }[e.kind] || '被打中';
-          say(pp, `💥 ${what}！`, '#ff5d6d', 1.5, true);
-          if (by && by !== pp) say(by, `🎯 命中 ${pp ? pp.hub.name : ''}！`, '#ffd23f', 1.4);
+          const kind = ['spin', 'zap', 'blast', 'punch', 'squash'].includes(e.kind) ? e.kind : 'spin';
+          say(pp, tr('race.hit.' + kind), '#ff5d6d', 1.5, true);
+          if (by && by !== pp) say(by, tr('race.hitName', { name: pp ? pp.hub.name : '' }), '#ffd23f', 1.4);
           sendEv(pp, { k: 'hit', kind: e.kind });
           if (by && by !== pp) sendEv(by, { k: 'score', kind: e.kind });
           if (e.kind !== 'squash') snd.hit();
@@ -860,7 +858,7 @@ export function create(api) {
           break;
         }
         case 'block':
-          say(pp, '🛡️ 擋下了！', '#46e0ff', 1.2);
+          say(pp, tr('race.blocked'), '#46e0ff', 1.2);
           SFX.block();
           burst(glow, e.x, e.y + 1.2, e.z, 20, 9, 0.4, 0.5, 0.1, [120, 230, 255], 1);
           break;
@@ -877,7 +875,7 @@ export function create(api) {
             burst(glow, from.x, from.y + 2.6, from.z, 30, 14, 0.5, 0.8, 0.1, [200, 160, 255], 1);
           }
           SFX.zap();
-          if (e.to.length) say(pp, `⚡ 電到 ${e.to.length} 台！`, '#c9a2ff', 1.4);
+          if (e.to.length) say(pp, tr('race.zapped', { n: e.to.length }), '#c9a2ff', 1.4);
           break;
         }
         case 'boom':
@@ -892,12 +890,12 @@ export function create(api) {
           burst(smoke, e.x, e.y, e.z, e.big ? 10 : 4, 3, 0.6, 0.6, 1.6, [180, 180, 180], 0.6);
           break;
         case 'lap':
-          say(pp, e.final ? '🏁 最後一圈！' : `第 ${e.lap} 圈`, e.final ? '#ffd23f' : '#fff', 1.8, true);
+          say(pp, e.final ? tr('race.finalLap') : tr('race.lapN', { n: e.lap }), e.final ? '#ffd23f' : '#fff', 1.8, true);
           sendEv(pp, { k: 'lap', lap: e.lap, final: e.final });
           snd.lap(e.final);
           break;
         case 'finish':
-          say(pp, `🏁 完成！第 ${e.rank} 名`, '#ffd23f', 4, true);
+          say(pp, tr('race.finish', { n: e.rank }), '#ffd23f', 4, true);
           sendEv(pp, { k: 'finish', rank: e.rank, time: e.time });
           if (e.rank === 1) {
             SFX.fanfare();
@@ -906,12 +904,12 @@ export function create(api) {
           if (pp && pp.hub.virtual !== 'bot') pp.finishedT = now();
           break;
         case 'cp':
-          say(pp, `🚩 存檔點 ${e.cp + 1}`, '#7dff9b', 1.4, true);
+          say(pp, tr('race.cp', { n: e.cp + 1 }), '#7dff9b', 1.4, true);
           sendEv(pp, { k: 'cp', cp: e.cp });
           snd.cp();
           break;
         case 'fall':
-          say(pp, '掉下去了！回到存檔點', '#ff9f6d', 1.4);
+          say(pp, tr('race.fell'), '#ff9f6d', 1.4);
           sendEv(pp, { k: 'fall' });
           snd.fall();
           break;
@@ -936,8 +934,8 @@ export function create(api) {
           break;
         case 'squash': {
           const v = PP.get(e.victim);
-          say(pp, `🥞 壓扁 ${v ? v.hub.name : ''}！`, '#ffd23f', 1.6, true);
-          say(v, '🥞 被壓扁了！', '#ff5d6d', 1.6, true);
+          say(pp, tr('race.squashName', { name: v ? v.hub.name : '' }), '#ffd23f', 1.6, true);
+          say(v, tr('race.squashed'), '#ff5d6d', 1.6, true);
           sendEv(pp, { k: 'squash' });
           sendEv(v, { k: 'squashed' });
           snd.squash();
@@ -1589,9 +1587,6 @@ export function create(api) {
           roundRect(g, bx + 74 * s + k * 13 * s, by + 34 * s, 9 * s, 16 * s, 3 * s);
           g.fill();
         }
-        g.font = `700 ${12 * s}px "Microsoft JhengHei", Arial`;
-        g.fillStyle = 'rgba(255,255,255,0.8)';
-        g.fillText('點手機右半邊使用', bx + 74 * s, by + 64 * s);
       }
       // 自動道具剩餘時間
       let ax = bx;
@@ -1612,7 +1607,7 @@ export function create(api) {
       g.fill();
       g.font = `900 ${15 * s}px "Microsoft JhengHei", Arial`;
       g.fillStyle = '#fff';
-      g.fillText(ch > 0 ? (ch >= 1 ? '🦘 蓄滿了！放開！' : '🦘 蓄力中…') : '🦘 按住右半邊蓄力跳', bx + 10 * s, by + 43 * s);
+      g.fillText(ch >= 1 ? '🦘 MAX!' : '🦘', bx + 10 * s, by + 43 * s);
     }
 
     // 逆向
@@ -1621,9 +1616,9 @@ export function create(api) {
       g.font = `900 ${34 * s}px "Microsoft JhengHei", Arial`;
       g.lineWidth = 6 * s;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText('↺ 逆向行駛！', v.x + v.w / 2, v.y + v.h * 0.32);
+      g.strokeText(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32);
       g.fillStyle = '#ff5d6d';
-      g.fillText('↺ 逆向行駛！', v.x + v.w / 2, v.y + v.h * 0.32);
+      g.fillText(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32);
     }
 
     // 訊息
@@ -1666,7 +1661,7 @@ export function create(api) {
       g.textAlign = 'center';
       g.font = `900 ${18 * s}px "Microsoft JhengHei", Arial`;
       g.fillStyle = '#ffb3c0';
-      g.fillText('📡 手機斷線中 · 自動駕駛', v.x + v.w / 2, v.y + v.h - pad - 10 * s);
+      g.fillText(tr('race.autopilot'), v.x + v.w / 2, v.y + v.h - pad - 10 * s);
     }
     g.restore();
     // 邊框
@@ -1771,7 +1766,7 @@ export function create(api) {
         const left = Math.ceil(wait - (S.raceT - S.firstFinT));
         if (left <= 10 && left !== R.cdShown) {
           R.cdShown = left;
-          showCenter(`<small>剩下</small>${left}`, 'small', 600);
+          showCenter(`<small>${tr('race.left')}</small>${left}`, 'small', 600);
         }
       }
     } else if (R.phase === 'done') {
@@ -1978,7 +1973,7 @@ export function create(api) {
   }
   function addBot() {
     const n = hubPlayers().filter((p) => p.virtual === 'bot').length + 1;
-    api.addVirtual('bot', `電腦${n}`);
+    api.addVirtual('bot', tr('name.bot', { n }));
   }
 
   /* ---------------- 啟動 ---------------- */

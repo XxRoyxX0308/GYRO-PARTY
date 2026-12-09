@@ -8,9 +8,9 @@
   position: absolute; top: 12px; right: 12px; bottom: 12px;
   width: clamp(300px, 27vw, 420px);
   z-index: 5;
-  padding: 14px 16px;
+  padding: 16px 16px 18px;
   overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; gap: 12px;
 }
 .rp-join .join.compact { margin: 0; }
 .rp-title { display: flex; align-items: center; gap: 12px; }
@@ -19,20 +19,21 @@
 .rp-title small { font-family: var(--display); font-style: italic; color: #3fa9ff; letter-spacing: 0.08em; }
 .rp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--dim); }
 .rp-row .seg button { padding: 6px 10px; }
-.rp-tracks { display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow-y: auto; padding-right: 2px; }
+.rp-row-top { flex-direction: column; align-items: stretch; gap: 8px; }
+.rp-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .rp-track {
-  font: inherit; text-align: left; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer;
   color: var(--txt);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 8px 12px;
-  display: flex; flex-direction: column; gap: 2px;
+  border-radius: 11px;
+  padding: 8px 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: background 0.15s, border-color 0.15s;
 }
-.rp-track b { font-size: 15px; }
-.rp-track span { font-size: 11.5px; color: var(--dim); }
-.rp-track.rnd b { color: #ffd23f; }
-.rp-track.on { border-color: #ffc83d; background: rgba(255, 200, 61, 0.14); box-shadow: 0 0 0 1px #ffc83d inset; }
+.rp-track:hover { background: rgba(255, 255, 255, 0.1); }
+.rp-track.rnd { grid-column: 1 / -1; color: #ffd23f; }
+.rp-track.on { border-color: #ffc83d; background: rgba(255, 200, 61, 0.16); box-shadow: 0 0 0 1px #ffc83d inset; }
 .rp-players { display: flex; flex-direction: column; gap: 6px; }
 .rp-pl {
   --c: #fff;
@@ -56,11 +57,9 @@
 .rp-pl.ready span { color: #9dffb9; }
 .rp-pl button { background: none; border: 0; color: var(--dim); cursor: pointer; font-size: 15px; }
 .rp-empty { font-size: 13px; color: var(--dim); text-align: center; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+.rp-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .rp-btns { display: flex; gap: 8px; }
 .rp-btns .btn-ghost { font-size: 14px; padding: 10px 8px; }
-.rp-help { font-size: 12px; line-height: 1.65; color: var(--dim); background: rgba(63, 169, 255, 0.08); border: 1px dashed rgba(63, 169, 255, 0.35); border-radius: 12px; padding: 8px 10px; }
-.rp-help b { color: var(--txt); }
-.race-panel .sub-hint { margin-top: 0; }
 
 /* ---------------- 倒數大字 ---------------- */
 .race-center {

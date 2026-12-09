@@ -19,6 +19,7 @@
     { hex: '#ffc83d', rgb: '255,200,61' },
   ];
   const GAMES = window.GAMES || [];
+  const { t, pick } = window.I18N;
   const now = () => performance.now() / 1000;
 
   const players = [null, null, null, null];
@@ -31,10 +32,13 @@
   /* ------------------------------------------------------------------ */
   /* 連線                                                                 */
   /* ------------------------------------------------------------------ */
-  function setStatus(text, level) {
+  // text 是字串 key（net.js 傳進來的），語言切換時重畫
+  let statusKey = '';
+  function setStatus(key, level) {
     const el = $('net-status');
-    el.className = 'net-status ' + (level || '');
-    el.querySelector('span').textContent = text;
+    if (level !== undefined) el.className = 'net-status ' + (level || '');
+    statusKey = key;
+    el.querySelector('span').textContent = t(key);
   }
 
   function loadScript(src) {
@@ -50,15 +54,16 @@
   async function initNet() {
     const info = await SPNet.detectMode();
     if (info.mode === 'file') {
-      setStatus('請用 npm start 啟動，或部署到 Vercel 後再開啟（不能直接雙擊 html 檔）', 'err');
-      $('qr-wait').textContent = '無法產生 QR code';
+      setStatus('hub.fileMode', 'err');
+      $('qr-wait').dataset.i18n = 'hub.noQr';
+      $('qr-wait').textContent = t('hub.noQr');
       return;
     }
     if (info.mode === 'peer') {
       try {
         await loadScript('vendor/peerjs.min.js');
       } catch (e) {
-        setStatus('PeerJS 載入失敗', 'err');
+        setStatus('hub.peerFail', 'err');
         return;
       }
     }
@@ -74,19 +79,21 @@
     hn.start();
   }
 
-  function setupModeUi(info) {
+  let netInfo = null;
+  function renderModeNote() {
     const note = $('mode-note');
+    if (!netInfo || netInfo.mode !== 'local') {
+      note.innerHTML = '';
+      return;
+    }
+    note.innerHTML = (netInfo.ips || []).length ? t('note.local') : t('note.noIp');
+  }
+
+  function setupModeUi(info) {
+    netInfo = info;
+    renderModeNote();
     if (info.mode === 'local') {
       const ips = info.ips || [];
-      if (!ips.length) {
-        note.innerHTML = '⚠️ 找不到區網 IP，請確認電腦已連上 Wi-Fi / 網路線，再重新啟動 <b>npm start</b>。';
-      } else {
-        note.innerHTML =
-          '📱 手機與電腦要連<b>同一個 Wi-Fi</b>。<br>' +
-          '第一次開啟時手機會顯示<b>「連線不是私人連線 / 憑證無效」</b>，請點<b>「進階 → 繼續前往」</b>' +
-          '（iPhone：<b>顯示詳細資訊 → 瀏覽此網站</b>）。<br>' +
-          '這是因為陀螺儀只能在 HTTPS 下使用，本機用的是自簽憑證。';
-      }
       if (ips.length > 1) {
         const sel = $('ip-select');
         sel.innerHTML = '';
@@ -94,7 +101,7 @@
         ips.forEach((ip) => {
           const o = document.createElement('option');
           o.value = ip.address;
-          o.textContent = `${ip.address}（${ip.name}）`;
+          o.textContent = `${ip.address} (${ip.name})`;
           sel.appendChild(o);
         });
         if (saved && ips.some((i) => i.address === saved)) {
@@ -109,29 +116,19 @@
         $('ip-pick').classList.remove('hidden');
       }
       renderFw(info.fw);
-    } else {
-      note.innerHTML =
-        '🌐 線上模式：透過 <b>WebRTC</b> 點對點連線（PeerJS 公用配對伺服器）。<br>' +
-        '手機與電腦都需要能上網；同一個 Wi-Fi 最穩定。';
     }
   }
 
   // Windows 防火牆提示：有手機從區網連進來、或規則建好後自動消失
   let fwTimer = 0;
+  let lastFw = null;
   function renderFw(fw) {
+    lastFw = fw;
     const el = $('fw-note');
     let html = '';
     if (fw && !fw.lanSeen) {
-      if (fw.category === 'Public') {
-        html =
-          '⚠️ 這個 Wi-Fi 在 Windows 被設成<b>「公用網路」</b>，手機可能連不進來。<br>' +
-          '請到 <b>設定 → 網路和網際網路 → Wi-Fi → 這個網路的內容</b>，改成<b>「私人網路」</b>' +
-          (fw.rule ? '。' : '，再雙擊遊戲資料夾裡的 <code>firewall.bat</code>。');
-      } else if (fw.rule === false) {
-        html =
-          '⚠️ 手機掃 QR code 後<b>一直轉圈、連憑證警告都沒出現</b>？<br>' +
-          '那是 Windows 防火牆擋住了：雙擊遊戲資料夾裡的 <code>firewall.bat</code>，按<b>「是」</b>即可，遊戲不用重開。';
-      }
+      if (fw.category === 'Public') html = t(fw.rule ? 'fw.public' : 'fw.publicBat');
+      else if (fw.rule === false) html = t('fw.rule');
     }
     el.innerHTML = html;
     el.classList.toggle('hidden', !html);
@@ -149,10 +146,11 @@
   }
 
   function renderQR() {
-    const url = net.joinUrl();
-    if (!url) return;
+    const base = net.joinUrl();
+    if (!base) return;
+    const url = base + (base.includes('?') ? '&' : '?') + 'lang=' + I18N.lang; // 手機預設跟主畫面同一種語言
     $('room-code').textContent = net.code;
-    $('join-url').textContent = url;
+    $('join-url').textContent = base;
     const qr = qrcode(0, 'M');
     qr.addData(url);
     qr.make();
@@ -221,7 +219,7 @@
     } catch (e) { /* */ }
     for (const d of data) {
       if (!d || typeof d.slot !== 'number' || d.slot < 0 || d.slot >= MAX_PLAYERS || players[d.slot]) continue;
-      const p = makePlayer(d.slot, String(d.cid), cleanName(d.name) || `玩家${d.slot + 1}`);
+      const p = makePlayer(d.slot, String(d.cid), cleanName(d.name) || t('name.player', { n: d.slot + 1 }));
       p.connected = false;
       p.discAt = now();
       players[d.slot] = p;
@@ -256,7 +254,7 @@
       net.send(cid, { t: 'full' });
       return;
     }
-    p = makePlayer(slot, cid, name || `玩家${slot + 1}`);
+    p = makePlayer(slot, cid, name || t('name.player', { n: slot + 1 }));
     players[slot] = p;
     byCid.set(cid, p);
     saveRoster();
@@ -288,7 +286,7 @@
     const slot = players.findIndex((x) => !x);
     if (slot < 0) return null;
     const cid = `v-${kind}-${slot}-${Math.random().toString(36).slice(2, 6)}`;
-    const p = makePlayer(slot, cid, name || (kind === 'bot' ? `電腦${slot + 1}` : '鍵盤'), kind);
+    const p = makePlayer(slot, cid, name || (kind === 'bot' ? t('name.bot', { n: slot + 1 }) : t('name.keys')), kind);
     players[slot] = p;
     byCid.set(cid, p);
     renderSlots();
@@ -300,7 +298,7 @@
   function toggleTest() {
     const t = players.find((p) => p && p.virtual === 'test');
     if (t) removePlayer(t);
-    else addVirtual('test', game && game.id === 'slice' ? '滑鼠' : '鍵盤');
+    else addVirtual('test', t(game && game.id === 'slice' ? 'name.mouse' : 'name.keys'));
   }
 
   function onMessage(cid, m) {
@@ -363,9 +361,9 @@
     const wrap = $('hub-slots');
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const d = document.createElement('div');
-      d.className = 'slot';
+      d.className = 'pl';
       d.style.setProperty('--c', PLAYER_COLORS[i].hex);
-      d.innerHTML = `<button class="kick" title="移除玩家">✕</button><div class="pn">P${i + 1}</div><div class="nm"></div><div class="st"></div>`;
+      d.innerHTML = `<div class="av">P${i + 1}</div><div class="who"><div class="nm"></div><div class="st"></div></div><button class="kick">✕</button>`;
       d.querySelector('.kick').onclick = () => kickPlayer(players[i]);
       wrap.appendChild(d);
       slotEls.push(d);
@@ -374,33 +372,46 @@
   }
 
   function renderSlots() {
+    const next = players.findIndex((x) => !x);
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const p = players[i];
       const d = slotEls[i];
       if (!d) continue;
       d.classList.toggle('on', !!p);
       d.classList.toggle('off', !!p && !p.connected);
-      d.querySelector('.nm').textContent = p ? p.name : '等待加入';
-      d.querySelector('.st').textContent = !p ? '掃描 QR code' : !p.connected ? '斷線中…' : p.virtual === 'bot' ? '電腦玩家' : p.virtual ? '測試玩家' : '✔ 已連線';
+      d.classList.toggle('next', i === next);
+      d.querySelector('.kick').title = t('hub.kick');
+      d.querySelector('.nm').textContent = p ? p.name : t('hub.open');
+      d.querySelector('.st').textContent = !p ? '' : !p.connected ? t('hub.disc') : p.virtual === 'bot' ? t('hub.bot') : p.virtual ? t('hub.test') : t('hub.online');
     }
-    const n = activeCount();
-    $('hub-count').textContent = n ? `${n} 人已加入 · 選一個遊戲開始吧！` : '用手機掃描 QR code 加入，最多 4 人';
+    const n = players.filter(Boolean).length;
+    $('hub-count').textContent = `${n}/${MAX_PLAYERS}`;
+    document.body.classList.toggle('has-players', n > 0);
   }
 
   function initCards() {
     const wrap = $('game-cards');
     wrap.innerHTML = '';
-    for (const g of GAMES) {
+    GAMES.forEach((g, i) => {
       const b = document.createElement('button');
-      b.className = 'game-card';
+      b.className = 'gcard';
       b.style.setProperty('--gc', g.color);
-      b.innerHTML = `<div class="gc-icon">${g.icon}</div><div class="gc-body"><div class="gc-name"><b></b><small></small></div><p></p><div class="gc-meta"><span>👥 ${g.players}</span><span>📱 ${g.hold}</span></div></div><div class="gc-go">▶</div>`;
-      b.querySelector('b').textContent = g.name;
-      b.querySelector('small').textContent = g.en;
-      b.querySelector('p').textContent = g.desc;
+      b.style.setProperty('--gc2', g.color2 || g.color);
+      b.innerHTML =
+        `<div class="gc-art">${i < 9 ? `<span class="gc-key">${i + 1}</span>` : ''}<span class="gc-icon">${g.icon}</span></div>` +
+        '<div class="gc-body"><div class="gc-tag"></div><div class="gc-name"></div><p class="gc-desc"></p>' +
+        '<div class="gc-foot"><span class="gc-chip gc-pl"></span><span class="gc-chip gc-hold"></span><span class="gc-play"></span></div></div>';
+      b.querySelector('.gc-tag').textContent = pick(g.tag) || g.en || '';
+      b.querySelector('.gc-name').textContent = pick(g.name);
+      b.querySelector('.gc-desc').textContent = pick(g.desc);
+      b.querySelector('.gc-pl').textContent = `👥 ${g.players}`;
+      const hold = pick(g.hold);
+      b.querySelector('.gc-hold').textContent = hold ? `📱 ${hold}` : '';
+      b.querySelector('.gc-hold').classList.toggle('hidden', !hold);
+      b.querySelector('.gc-play').textContent = t('hub.play');
       b.onclick = () => startGame(g.id);
       wrap.appendChild(b);
-    }
+    });
   }
 
   /* ---- 加入方式（QR code 卡片）可以被遊戲借去放在自己的畫面裡 ---- */
@@ -436,13 +447,14 @@
       console.error(e);
       loading = null;
       $('hub-loading').classList.add('hidden');
-      hubToast(`「${meta.name}」載入失敗：${e.message || e}`);
+      hubToast(t('hub.loadFail', { name: pick(meta.name), err: e.message || e }));
       return;
     }
     loading = null;
     $('hub-loading').classList.add('hidden');
     $('hub').classList.add('hidden');
     document.body.classList.add('in-game');
+    document.body.appendChild($('corner-tools'));
     const root = $('game-root');
     root.innerHTML = '';
     root.className = 'g-' + id;
@@ -453,7 +465,7 @@
       game.inst = mod.create(makeApi(meta, root));
     } catch (e) {
       console.error(e);
-      hubToast(`「${meta.name}」啟動失敗：${e.message || e}`);
+      hubToast(t('hub.startFail', { name: pick(meta.name), err: e.message || e }));
       game = null;
       exitGame();
       return;
@@ -483,6 +495,7 @@
     sessionStorage.removeItem('gp-game');
     if (switching) return;
     document.body.classList.remove('in-game');
+    $('hub-top').appendChild($('corner-tools'));
     $('hub').classList.remove('hidden');
     net.broadcast({ t: 'game', id: null });
     renderSlots();
@@ -534,13 +547,22 @@
     if (game) gameCall('onKey', e);
   });
 
-  let soundT = 0;
   setInterval(() => {
-    soundT++;
     $('sound-hint').classList.toggle('hidden', SFX.isOn());
   }, 500);
 
   $('btn-fs').onclick = () => toggleFs();
+
+  // 語言：只在大廳切換（遊戲重新進入時就會用新的語言）
+  $('corner-tools').prepend(I18N.switcher());
+  I18N.onChange(() => {
+    if (statusKey) setStatus(statusKey);
+    renderModeNote();
+    if (lastFw !== null) renderFw(lastFw);
+    renderSlots();
+    initCards();
+    renderQR();
+  });
 
   // 測試用掛勾
   window.__hub = {
@@ -553,6 +575,7 @@
     get net() { return net; },
   };
 
+  I18N.apply();
   restoreRoster();
   initSlots();
   initCards();

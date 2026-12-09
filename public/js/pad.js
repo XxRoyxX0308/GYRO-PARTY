@@ -10,6 +10,7 @@
   const $ = (id) => document.getElementById(id);
   const D2R = Math.PI / 180;
   const GAMES = window.GAMES || [];
+  const { t, pick } = window.I18N;
 
   const q = new URLSearchParams(location.search);
   const room = (q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -51,25 +52,31 @@
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   }
-  function showOverlay(icon, html, btn) {
+  // 文字都用 i18n key（加 vars），語言切換時可以重畫
+  let ovState = null;
+  function showOverlay(icon, key, vars, btn) {
+    ovState = { icon, key, vars, btn };
     $('ov-icon').textContent = icon;
-    $('ov-text').innerHTML = html;
+    $('ov-text').innerHTML = t(key, vars);
     const b = $('ov-btn');
     if (btn) {
-      b.textContent = btn.text;
+      b.textContent = t(btn.text);
       b.onclick = btn.onClick;
       b.classList.remove('hidden');
     } else b.classList.add('hidden');
     $('overlay').classList.remove('hidden');
   }
   function hideOverlay() {
+    ovState = null;
     $('overlay').classList.add('hidden');
   }
-  function warn(el, html) {
+  const warnKeys = {};
+  function warn(el, key) {
+    warnKeys[el] = key;
     const w = $(el);
-    if (!html) w.classList.add('hidden');
+    if (!key) w.classList.add('hidden');
     else {
-      w.innerHTML = html;
+      w.innerHTML = t(key);
       w.classList.remove('hidden');
     }
   }
@@ -113,7 +120,7 @@
     const ok = !!(net && net.open && welcomed);
     document.querySelectorAll('.js-conn').forEach((c) => {
       c.classList.toggle('bad', !ok);
-      c.querySelector('span').textContent = ok ? (net.transport === 'http' ? '已連線(HTTP)' : '已連線') : '斷線';
+      c.querySelector('span').textContent = t(ok ? (net.transport === 'http' ? 'pad.connHttp' : 'pad.conn') : 'pad.disc');
     });
   }
   const headerHTML = () =>
@@ -184,17 +191,7 @@
       warn('sensor-warn', '');
       return;
     }
-    if (!window.isSecureContext) {
-      warn('sensor-warn', '⚠️ 目前不是 <b>HTTPS</b> 連線，手機瀏覽器會封鎖陀螺儀。請用主畫面上的 QR code（https:// 開頭）開啟。');
-    } else {
-      warn(
-        'sensor-warn',
-        '⚠️ 收不到陀螺儀資料，請確認：<br>' +
-          '‧ <b>iPhone</b>：詢問時要按「允許」。若曾拒絕，請關閉這個分頁後重新掃描 QR code。<br>' +
-          '‧ <b>Android</b>：Chrome → 設定 → 網站設定 → <b>動作感應器</b> → 允許。<br>' +
-          '‧ 這支手機可能沒有陀螺儀。'
-      );
-    }
+    warn('sensor-warn', window.isSecureContext ? 'pad.noSensor' : 'pad.noHttps');
   }
 
   /* ------------------------------------------------------------------ */
@@ -242,14 +239,14 @@
     const token = ++padToken;
     queue = [];
     show('scr-game');
-    api.root.innerHTML = '<div class="pad-loading"><div class="spin"></div>載入控制器…</div>';
+    api.root.innerHTML = `<div class="pad-loading"><div class="spin"></div>${t('pad.loadingPad')}</div>`;
     let mod;
     try {
       mod = await import(new URL(`games/${id}/pad.js`, document.baseURI).href);
     } catch (e) {
       if (token !== padToken) return;
       console.error(e);
-      showOverlay('⚠️', `控制器載入失敗<br><small>${String(e.message || e).replace(/[<>&]/g, '')}</small>`, { text: '重新整理', onClick: () => location.reload() });
+      showOverlay('⚠️', 'pad.padLoadFail', null, { text: 'pad.reload', onClick: () => location.reload() });
       return;
     }
     if (token !== padToken) return;
@@ -258,7 +255,7 @@
       pad = mod.create(api);
     } catch (e) {
       console.error(e);
-      showOverlay('⚠️', '控制器啟動失敗，請重新整理', { text: '重新整理', onClick: () => location.reload() });
+      showOverlay('⚠️', 'pad.padStartFail', null, { text: 'pad.reload', onClick: () => location.reload() });
       return;
     }
     refreshHeader();
@@ -283,15 +280,20 @@
 
   function showHub() {
     show('scr-hub');
+    renderHubGames();
+    refreshHeader();
+  }
+  function renderHubGames() {
     const wrap = $('hub-games');
     wrap.innerHTML = '';
     for (const g of GAMES) {
       const b = document.createElement('button');
       b.className = 'hub-game';
       b.style.setProperty('--gc', g.color);
-      b.innerHTML = `<span class="hg-ic">${g.icon}</span><span class="hg-t"><b></b><small></small></span><span class="hg-go">▶</span>`;
-      b.querySelector('b').textContent = g.name;
-      b.querySelector('small').textContent = g.hold;
+      b.style.setProperty('--gc2', g.color2 || g.color);
+      b.innerHTML = `<span class="hg-ic">${g.icon}</span><span class="hg-t"><small></small><b></b></span><span class="hg-go"></span>`;
+      b.querySelector('b').textContent = pick(g.name);
+      b.querySelector('small').textContent = pick(g.tag) || g.en || '';
       b.onclick = () => {
         api.send({ t: 'pick', id: g.id });
         vibrate(30);
@@ -299,7 +301,6 @@
       };
       wrap.appendChild(b);
     }
-    refreshHeader();
   }
 
   /* ------------------------------------------------------------------ */
@@ -328,12 +329,12 @@
   }
 
   async function connect() {
-    showOverlay('⏳', '連線中…');
+    showOverlay('⏳', 'pad.connecting');
     if (mode === 'peer' && typeof Peer === 'undefined') {
       try {
         await loadScript('vendor/peerjs.min.js');
       } catch (e) {
-        showOverlay('⚠️', 'PeerJS 載入失敗，請檢查網路後重新整理。');
+        showOverlay('⚠️', 'pad.peerFail');
         return;
       }
     }
@@ -351,13 +352,17 @@
         clearInterval(joinTimer);
         refreshHeader();
         if (reason === 'noroom' || reason === 'noroom-peer') {
-          showOverlay('🔍', `找不到房間 <b>${room}</b><br>請確認電腦上的遊戲畫面還開著，<br>或重新掃描 QR code。<br><small>持續重試中…</small>`);
+          showOverlay('🔍', 'pad.noRoom', { room });
         } else {
-          showOverlay('📡', '連線中斷，重新連線中…');
+          showOverlay('📡', 'pad.lost');
         }
       },
-      onStatus(text) {
-        $('ov-text').textContent = text;
+      onStatus(key) {
+        if (ovState) {
+          ovState.key = key;
+          ovState.vars = null;
+        }
+        $('ov-text').textContent = t(key);
       },
     });
     net.connect();
@@ -387,12 +392,12 @@
         setGame(m.id || null);
         return;
       case 'full':
-        showOverlay('🙅', '房間已滿（最多 4 人）<br><small>有人離開時會自動加入</small>');
+        showOverlay('🙅', 'pad.full');
         return;
       case 'hostgone':
         welcomed = false;
         refreshHeader();
-        showOverlay('🖥️', '電腦主畫面離線了<br>等待它重新連線…');
+        showOverlay('🖥️', 'pad.hostGone');
         return;
       case 'hostback':
         welcomed = false;
@@ -402,7 +407,7 @@
         if (net) net.closedByUser = true;
         welcomed = false;
         unmountPad();
-        showOverlay('👋', '你已被主畫面移出', { text: '重新加入', onClick: () => location.reload() });
+        showOverlay('👋', 'pad.kicked', null, { text: 'pad.rejoin', onClick: () => location.reload() });
         return;
       default:
         if (pad) pad.onMessage(m);
@@ -438,7 +443,7 @@
       }
     }
     if (!permOk) {
-      warn('setup-warn', '❌ 沒有取得「動作與方向」權限。<br>請<b>關閉這個分頁</b>，重新掃描 QR code，並在詢問時按<b>「允許」</b>。');
+      warn('setup-warn', 'pad.permDenied');
       return;
     }
     S.name = $('name').value.trim().slice(0, 8);
@@ -461,13 +466,24 @@
     $('vib').onchange = () => api.setVib($('vib').checked);
 
     if (!room) {
-      warn('setup-warn', '❌ 網址缺少房號，請重新掃描電腦畫面上的 QR code。');
+      warn('setup-warn', 'pad.noRoomUrl');
       $('btn-join').disabled = true;
     } else if (!window.isSecureContext) {
-      warn('setup-warn', '⚠️ 目前不是 HTTPS 連線，手機會封鎖陀螺儀。請用電腦畫面上的 QR code（https:// 開頭）開啟。');
+      warn('setup-warn', 'pad.noHttps');
     } else if (typeof DeviceOrientationEvent === 'undefined') {
-      warn('setup-warn', '⚠️ 這個瀏覽器不支援方向感測器。');
+      warn('setup-warn', 'pad.noOri');
     }
+
+    // 語言（加入前、選遊戲畫面都可以切換；每支手機各自記住）
+    I18N.apply();
+    $('setup-bar').appendChild(I18N.switcher());
+    $('hub-foot').appendChild(I18N.switcher());
+    I18N.onChange(() => {
+      for (const [el, key] of Object.entries(warnKeys)) warn(el, key);
+      if (ovState) showOverlay(ovState.icon, ovState.key, ovState.vars, ovState.btn);
+      refreshHeader();
+      renderHubGames();
+    });
 
     $('btn-join').addEventListener('click', onJoin);
     $('name').addEventListener('keydown', (e) => {

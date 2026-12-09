@@ -11,6 +11,8 @@
 
 **任何遊戲中按 `Esc` 都會直接結束這一局**（再按一次回上一層：結算 → 遊戲大廳 → 選遊戲）。
 
+**中文 / English**：大廳右上角、手機的加入畫面和選遊戲畫面都有「中 / EN」切換。每台裝置各自記住自己的語言；手機第一次開啟時會跟著電腦畫面的語言（QR code 會帶上語言），沒選過的話就看瀏覽器語言。
+
 ---
 
 ## 🍉 切水果
@@ -173,8 +175,10 @@ Vercel 無法跑 WebSocket，所以線上版自動改用 **PeerJS（WebRTC 點�
 
 ## 新增遊戲
 
-1. 在 `public/js/games.js` 加一筆 `{ id, name, en, icon, color, desc, players, hold }`
+1. 在 `public/js/games.js` 加一筆 `{ id, en, icon, color, color2, name, tag, desc, players, hold }`；`name`、`tag`、`desc`、`hold` 可以寫成 `{ zh, en }`
 2. 建立 `public/games/<id>/host.js`（主畫面）與 `public/games/<id>/pad.js`（手機控制器），都是 ES module，匯出 `create(api)`
+3. 遊戲裡的文字用 `window.I18N`：`I18N.add({ zh: {...}, en: {...} })` 加字串、`I18N.t('key', { n: 3 })` 取字串（可以參考 `games/slice/lang.js`）。
+   主畫面傳給手機的訊息不要帶句子，帶 id／key 讓手機用自己的語言顯示
 
 **主畫面 `create(api)`**：`api.root` 是遊戲自己的畫面容器；`api.players` 是 4 格玩家（`{ slot, cid, name, col, connected, virtual }`）；
 `api.send(player, msg)`、`api.broadcast(msg)` 傳訊息給手機；`api.dockJoin(el, compact)` 把 QR code 卡片放進自己的畫面；`api.toHub()` 回大廳。
@@ -191,11 +195,12 @@ server.js                    本機伺服器（HTTP + HTTPS 自簽憑證 + WebSo
 public/index.html            主畫面（大廳 / 選遊戲，各遊戲載入到 #game-root）
 public/controller.html       手機（加入 / 選遊戲，各遊戲的控制器載入到 #pad-root）
 public/js/games.js           遊戲清單
+public/js/i18n.js            多語系（繁中 / English）與平台共用字串
 public/js/hub.js             主畫面平台：連線、QR code、玩家名單、切換遊戲
 public/js/pad.js             手機平台：加入、權限、陀螺儀、直向/橫向、載入控制器
 public/js/net.js             連線層（本機 WebSocket / HTTP 備援 / PeerJS）
 public/js/audio.js           Web Audio 合成音效（不需要音檔）
-public/games/slice/          切水果（host.js、pad.js、sprites.js、CSS）
+public/games/slice/          切水果（host.js、pad.js、sprites.js、lang.js、CSS）
 public/games/race/           體感賽車
   host.js                    主畫面：流程、分割畫面、HUD、小地圖、特效
   pad.js                     手機：選車 3D 預覽、方向盤 / 油門、按鈕
@@ -206,5 +211,6 @@ public/games/race/           體感賽車
   world.js                   3D 場景：天空、地形、路面、護欄、高架橋與橋墩、各主題風景、等待區
   cars.js                    8 台車的模型（全部程式組出來）
   items.js                   道具在車上的 3D 模型
+  lang.js                    賽車的中英文字串（車、道具、賽道名稱）
 public/vendor/               peerjs、qrcode-generator、three.js（已內附，不需建置；`npm run vendor` 可重新產生）
 ```

@@ -7,13 +7,16 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { CARS, CAR_BY_ID, buildCar } from './cars.js';
 import { ITEM_INFO } from './items.js';
+import { trackName } from './lang.js';
+
+const { t: tr } = window.I18N;
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const RANK_SFX = ['', 'st', 'nd', 'rd', 'th'];
-const STAT_NAMES = [['spd', '極速'], ['acc', '加速'], ['hdl', '操控'], ['wt', '重量']];
+const STAT_KEYS = ['spd', 'acc', 'hdl', 'wt'];
 const DRIFT_COL = ['#ffffff', '#46b0ff', '#ffa030', '#d070ff'];
 
 function fmtTime(t) {
@@ -48,18 +51,18 @@ export function create(api) {
       </div>
       <div class="sel-info">
         <div class="sel-top">${api.headerHTML()}</div>
-        <div class="sel-title">選擇你的車 <small id="r-mode-t"></small></div>
+        <div class="sel-title">${tr('race.pickCar')} <small id="r-mode-t"></small></div>
         <div class="sel-name"><b id="r-name"></b><small id="r-en"></small></div>
         <div class="sel-desc" id="r-desc"></div>
         <div class="sel-stats" id="r-stats"></div>
-        <button class="big-btn" id="r-pick">選這台！</button>
+        <button class="big-btn" id="r-pick"></button>
         <div class="sel-note" id="r-note"></div>
       </div>
     </section>
 
     <section class="rp-scr" id="r-drive">
       <div class="pad-l" id="r-drift">
-        <div class="pl-ic">↯</div><b>甩尾</b><span>轉彎時按住</span>
+        <div class="pl-ic">↯</div><b>${tr('race.drift')}</b>
         <div class="dl" id="r-dl"></div>
       </div>
       <div class="pad-c">
@@ -77,8 +80,7 @@ export function create(api) {
       </div>
       <div class="pad-r" id="r-act">
         <div class="pr-ic" id="r-act-ic">🦘</div>
-        <b id="r-act-name">跳躍</b>
-        <span id="r-act-sub">按住蓄力、放開跳</span>
+        <b id="r-act-name">${tr('race.jump')}</b>
         <div class="ammo" id="r-ammo"></div>
         <div class="charge" id="r-charge"><i></i></div>
       </div>
@@ -87,9 +89,9 @@ export function create(api) {
     <section class="rp-scr" id="r-wait">
       <div class="wait-box">
         <div class="wait-ic">🏁</div>
-        <div class="wait-t" id="r-wait-t">比賽進行中…</div>
-        <div class="wait-s" id="r-wait-s">下一場就輪到你！</div>
-        <button class="big-btn sm" id="r-wait-car">換車</button>
+        <div class="wait-t" id="r-wait-t">${tr('race.inProgress')}</div>
+        <div class="wait-s" id="r-wait-s">${tr('race.nextYou')}</div>
+        <button class="big-btn sm" id="r-wait-car">${tr('race.changeCar')}</button>
       </div>
     </section>
 
@@ -98,25 +100,25 @@ export function create(api) {
         <div class="res-rank" id="r-res-rank"></div>
         <div class="res-time" id="r-res-time"></div>
         <div class="res-btns">
-          <button class="big-btn" id="r-again">再比一場</button>
-          <button class="ghost-btn" id="r-hub">換別的遊戲</button>
+          <button class="big-btn" id="r-again">${tr('race.againSel')}</button>
+          <button class="ghost-btn" id="r-hub">${tr('common.switchGame')}</button>
         </div>
       </div>
     </section>
 
     <div class="r-modal hidden" id="r-set">
       <div class="r-modal-box">
-        <div class="rm-h"><b>⚙️ 設定</b><button id="r-set-x">✕</button></div>
+        <div class="rm-h"><b>⚙️ ${tr('common.settings')}</b><button id="r-set-x">✕</button></div>
         <div class="rm-race" id="r-set-race">
-          <div class="rm-row"><span>模式</span><div class="rm-seg" id="r-set-mode"></div></div>
-          <div class="rm-row"><span>賽道</span><div class="rm-seg" id="r-set-track"></div></div>
-          <div class="rm-row" id="r-set-laps-row"><span>圈數</span><div class="rm-seg" id="r-set-laps"></div></div>
+          <div class="rm-row"><span>${tr('race.mode')}</span><div class="rm-seg" id="r-set-mode"></div></div>
+          <div class="rm-row"><span>${tr('race.track')}</span><div class="rm-seg" id="r-set-track"></div></div>
+          <div class="rm-row" id="r-set-laps-row"><span>${tr('race.laps')}</span><div class="rm-seg" id="r-set-laps"></div></div>
         </div>
-        <div class="rm-row"><span>方向盤靈敏度</span><input type="range" id="r-sens" min="1" max="10" step="1"><b id="r-sens-v"></b></div>
-        <label class="rm-row"><span>前後傾斜反過來（往後＝油門）</span><input type="checkbox" id="r-inv"></label>
-        <label class="rm-row"><span>震動回饋</span><input type="checkbox" id="r-vib"></label>
-        <button class="ghost-btn" id="r-cal2">🎯 現在的角度設為「不加速」</button>
-        <button class="ghost-btn" id="r-tohub">🎮 換別的遊戲</button>
+        <div class="rm-row"><span>${tr('race.steerSens')}</span><input type="range" id="r-sens" min="1" max="10" step="1"><b id="r-sens-v"></b></div>
+        <label class="rm-row"><span>${tr('race.invert')}</span><input type="checkbox" id="r-inv"></label>
+        <label class="rm-row"><span>${tr('pad.vib')}</span><input type="checkbox" id="r-vib"></label>
+        <button class="ghost-btn" id="r-cal2">${tr('race.setNeutral')}</button>
+        <button class="ghost-btn" id="r-tohub">${tr('race.toHub')}</button>
         <div class="rm-dbg" id="r-dbg"></div>
       </div>
     </div>
@@ -233,12 +235,12 @@ export function create(api) {
   function renderSel() {
     const c = CARS[selIdx];
     $('r-name').textContent = c.name;
-    $('r-en').textContent = c.en;
     $('r-desc').textContent = c.desc;
-    $('r-stats').innerHTML = STAT_NAMES.map(([k, label]) => {
+    $('r-en').textContent = I18N.lang === 'zh' ? c.en : '';
+    $('r-stats').innerHTML = STAT_KEYS.map((k) => {
       let pips = '';
       for (let i = 1; i <= 5; i++) pips += `<i class="${i <= c[k] ? 'on' : ''}"></i>`;
-      return `<div class="stat"><span>${label}</span><div class="pips">${pips}</div></div>`;
+      return `<div class="stat"><span>${tr('race.stat.' + k)}</span><div class="pips">${pips}</div></div>`;
     }).join('');
     $('r-dots').innerHTML = CARS.map((x, i) => {
       const t = st.taken[x.id];
@@ -252,14 +254,14 @@ export function create(api) {
     if (t != null && t !== api.me.slot) {
       const n = st.names[t] ? st.names[t][0] : `P${t + 1}`;
       pick.disabled = true;
-      pick.textContent = `已被 P${t + 1} ${n} 選走`;
+      pick.textContent = tr('race.takenBy', { n: t + 1, name: n });
     } else {
       pick.disabled = false;
-      pick.textContent = '選這台！';
+      pick.textContent = tr('race.pickThis');
     }
-    const tr = st.tracks.find((x) => x.id === st.track);
-    $('r-mode-t').textContent = `${st.mode === 'race' ? '🏁 競速' : '🦘 跑酷'} · ${st.now || (tr ? tr.name : '')}${st.mode === 'race' ? ` · ${st.laps} 圈` : ''}`;
-    $('r-note').textContent = racingNow ? '比賽進行中，選好車下一場就會加入' : '每個人的車都不一樣，左右滑或按箭頭換車';
+    const trId = st.now || st.track;
+    $('r-mode-t').textContent = `${tr(st.mode === 'race' ? 'race.modeRaceS' : 'race.modeParkourS')} · ${trId ? trackName(trId) : ''}${st.mode === 'race' ? ` · ${tr('race.lapsN', { n: st.laps })}` : ''}`;
+    $('r-note').textContent = racingNow ? tr('race.joinNext') : '';
   }
   function step(d) {
     selIdx = (selIdx + d + CARS.length) % CARS.length;
@@ -350,7 +352,7 @@ export function create(api) {
     calibrated = true;
     localStorage.setItem('gp-race-neutral', String(Math.round(neutral)));
     if (!quiet) {
-      say('🎯 已校正：這個角度＝不加速', 1.8);
+      say(tr('race.calibrated'), 1.8);
       api.vibrate([20, 40, 20]);
     }
   }
@@ -401,13 +403,7 @@ export function create(api) {
       // 刻度：+25（上）~ -35（下）
       const pct = clamp((25 - d) / 60, 0, 1) * 100;
       $('r-pm').style.top = pct + '%';
-      let t;
-      if (rev) t = '⬇ 倒車中';
-      else if (backT > 0) t = '再往後倒住…';
-      else if (pedal > 0) t = '⬆ 加速';
-      else if (pedal < 0) t = '⬇ 煞車';
-      else t = '往前傾加速';
-      if (performance.now() > msgT) $('r-msg').textContent = t;
+      if (performance.now() > msgT) $('r-msg').textContent = rev ? tr('race.reversing') : '';
     });
   }
   function say(text, dur = 1.6) {
@@ -419,14 +415,14 @@ export function create(api) {
   function renderTop() {
     const top = $('r-ctop');
     if (st.phase === 'select') {
-      top.innerHTML = `<button class="tb" id="r-tb-car">🚗 換車</button><button class="tb go" id="r-tb-go" ${st.canStart ? '' : 'disabled'}>▶ 開始</button><button class="tb" id="r-tb-set">⚙</button>`;
+      top.innerHTML = `<button class="tb" id="r-tb-car">${tr('race.tbCar')}</button><button class="tb go" id="r-tb-go" ${st.canStart ? '' : 'disabled'}>${tr('race.tbGo')}</button><button class="tb" id="r-tb-set">⚙</button>`;
       $('r-tb-car').onclick = () => api.send({ t: 'unpick' });
       $('r-tb-go').onclick = () => {
         api.send({ t: 'start' });
         api.vibrate(30);
       };
     } else {
-      top.innerHTML = `<button class="tb" id="r-tb-cal">🎯 校正</button><button class="tb" id="r-tb-set">⚙</button>`;
+      top.innerHTML = `<button class="tb" id="r-tb-cal">${tr('race.tbCal')}</button><button class="tb" id="r-tb-set">⚙</button>`;
       $('r-tb-cal').onclick = () => calibrate(false);
     }
     $('r-tb-set').onclick = openSettings;
@@ -438,8 +434,7 @@ export function create(api) {
     act.classList.toggle('jump', jump);
     if (jump) {
       $('r-act-ic').textContent = '🦘';
-      $('r-act-name').textContent = '跳躍';
-      $('r-act-sub').textContent = st.phase === 'select' ? '按住蓄力，跳起來壓扁別人！' : '按住蓄力、放開跳';
+      $('r-act-name').textContent = tr('race.jump');
       $('r-ammo').innerHTML = '';
       act.style.removeProperty('--ic');
       act.classList.remove('empty');
@@ -450,27 +445,25 @@ export function create(api) {
         act.style.setProperty('--ic', it.col);
         $('r-act-ic').textContent = it.icon;
         $('r-act-name').textContent = it.name;
-        $('r-act-sub').textContent = '點一下使用';
         $('r-ammo').innerHTML = Array.from({ length: (H.ammo | 0) }, () => '<i></i>').join('');
       } else {
         act.style.removeProperty('--ic');
         $('r-act-ic').textContent = '❓';
-        $('r-act-name').textContent = '沒有道具';
-        $('r-act-sub').textContent = '撞道具箱拿道具';
+        $('r-act-name').textContent = tr('race.noItem');
         $('r-ammo').innerHTML = '';
       }
     }
     if (st.phase === 'select') {
-      $('r-rank').innerHTML = '<span class="wz">等待區</span>';
-      $('r-lap').textContent = H && H.sq ? `🥞 壓扁 ${H.sq} 次` : '大家都選好車就能開始';
+      $('r-rank').innerHTML = `<span class="wz">${tr('race.zone')}</span>`;
+      $('r-lap').textContent = H && H.sq ? tr('race.squashN', { n: H.sq }) : '';
     } else if (H) {
       const sfx = RANK_SFX[Math.min(4, H.rank)] || '';
       $('r-rank').innerHTML = `<b>${H.rank}</b><small>${sfx}/${H.of}</small>`;
-      if (H.fin) $('r-lap').textContent = `🏁 完成！第 ${H.fin} 名`;
-      else $('r-lap').textContent = H.mode === 'race' ? `LAP ${H.lap}/${H.laps} · ${H.spd} km/h` : `🚩 存檔點 ${H.cp}/${H.cps} · ${H.spd} km/h`;
+      if (H.fin) $('r-lap').textContent = tr('race.finish', { n: H.fin });
+      else $('r-lap').textContent = H.mode === 'race' ? `LAP ${H.lap}/${H.laps} · ${H.spd} km/h` : `${tr('race.cpOf', { cp: H.cp, cps: H.cps })} · ${H.spd} km/h`;
     }
     const dl = H ? H.dl : -1;
-    $('r-dl').textContent = dl >= 0 ? (dl ? '★'.repeat(dl) : '甩尾中') : '';
+    $('r-dl').textContent = dl >= 0 ? (dl ? '★'.repeat(dl) : tr('race.drifting')) : '';
     $('r-drift').style.setProperty('--dc', DRIFT_COL[Math.max(0, dl)]);
     $('r-drift').classList.toggle('drifting', dl >= 0);
     renderTop();
@@ -492,8 +485,8 @@ export function create(api) {
   function renderRes() {
     if (!result) return;
     const r = result;
-    $('r-res-rank').innerHTML = r.fin ? (r.rank === 1 ? '🏆 第 1 名！' : `第 ${r.rank} 名`) + `<small> / ${r.of}</small>` : `未完成<small>（第 ${r.rank} 名）</small>`;
-    $('r-res-time').textContent = r.fin ? `時間 ${fmtTime(r.time)}${r.best ? ` · 最快一圈 ${fmtTime(r.best)}` : ''}` : '';
+    $('r-res-rank').innerHTML = r.fin ? (r.rank === 1 ? tr('race.rank1') : tr('race.rankN', { n: r.rank })) + `<small> / ${r.of}</small>` : tr('race.dnfRank', { n: r.rank });
+    $('r-res-time').textContent = r.fin ? tr('race.time', { t: fmtTime(r.time) }) + (r.best ? ` · ${tr('race.bestLap', { t: fmtTime(r.best) })}` : '') : '';
   }
   $('r-again').onclick = () => api.send({ t: 'again' });
   $('r-hub').onclick = () => api.send({ t: 'hub' });
@@ -520,8 +513,8 @@ export function create(api) {
         el.appendChild(b);
       }
     };
-    seg($('r-set-mode'), [['race', '🏁 競速'], ['parkour', '🦘 跑酷']], st.mode, (v) => api.send({ t: 'set', mode: v }));
-    seg($('r-set-track'), st.tracks.filter((t) => t.mode === st.mode).map((t) => [t.id, t.name]), st.track, (v) => api.send({ t: 'set', track: v }));
+    seg($('r-set-mode'), [['race', tr('race.modeRaceS')], ['parkour', tr('race.modeParkourS')]], st.mode, (v) => api.send({ t: 'set', mode: v }));
+    seg($('r-set-track'), st.tracks.filter((t) => t.mode === st.mode).map((t) => [t.id, trackName(t.id)]), st.track, (v) => api.send({ t: 'set', track: v }));
     seg($('r-set-laps'), [1, 2, 3, 4, 5].map((n) => [n, String(n)]), st.laps, (v) => api.send({ t: 'set', laps: v }));
     $('r-set-laps-row').classList.toggle('hidden', st.mode !== 'race');
     $('r-tohub').classList.toggle('hidden', !(st.phase === 'select' || st.phase === 'results'));
@@ -549,7 +542,7 @@ export function create(api) {
   timers.push(
     setInterval(() => {
       if ($('r-set').classList.contains('hidden')) return;
-      $('r-dbg').textContent = `連線:${api.transport()} 事件:${api.oriCount()} 角度:${api.angle()}° 轉向:${steerDeg.toFixed(0)}° 前後:${pitchDeg.toFixed(0)}°（不加速=${neutral.toFixed(0)}°）`;
+      $('r-dbg').textContent = `net:${api.transport()} ev:${api.oriCount()} rot:${api.angle()}° steer:${steerDeg.toFixed(0)}° pitch:${pitchDeg.toFixed(0)}° (neutral ${neutral.toFixed(0)}°)`;
     }, 250)
   );
 
@@ -594,21 +587,18 @@ export function create(api) {
   function onEvent(e) {
     switch (e.k) {
       case 'cd':
-        if (e.n === 3) {
-          calibrate(true);
-          say('保持現在的角度＝不加速', 2.2);
-        }
+        if (e.n === 3) calibrate(true);
         api.vibrate(40);
         break;
       case 'go':
-        say('GO！往前傾加速！', 1.5);
+        say('GO!', 1.5);
         api.vibrate(200);
         api.flash('go');
         break;
       case 'item': {
         const it = ITEM_INFO[e.id];
         if (!it) break;
-        api.toast({ icon: it.icon, name: it.name, text: `${it.how === '自動' ? '自動使用：' : '點右半邊：'}${it.desc}`, col: it.col, good: true, dur: 2200 });
+        api.toast({ icon: it.icon, name: it.name, text: it.desc, col: it.col, good: true, dur: 2200 });
         document.documentElement.style.setProperty('--ic', it.col);
         api.flash('item');
         api.vibrate([30, 40, 60]);
@@ -620,12 +610,12 @@ export function create(api) {
       case 'hit':
         api.vibrate([220, 60, 220]);
         api.flash('bomb');
-        say({ spin: '💥 被打中！', zap: '⚡ 被電到！', blast: '💥 被炸飛！', punch: '🥊 被揍飛！', squash: '🥞 被壓扁！' }[e.kind] || '💥 被打中！');
+        say(tr('race.hit.' + (['spin', 'zap', 'blast', 'punch', 'squash'].includes(e.kind) ? e.kind : 'spin')));
         break;
       case 'score':
         api.vibrate([20, 30, 20]);
         api.flash('gold');
-        say('🎯 命中！');
+        say(tr('race.scored'));
         break;
       case 'block':
         api.vibrate([20, 20, 20]);
@@ -633,40 +623,40 @@ export function create(api) {
         break;
       case 'lap':
         api.vibrate(e.final ? [60, 50, 60, 50, 120] : 60);
-        say(e.final ? '🏁 最後一圈！' : `第 ${e.lap} 圈`, 2);
+        say(e.final ? tr('race.finalLap') : tr('race.lapN', { n: e.lap }), 2);
         if (e.final) api.flash('gold');
         break;
       case 'finish':
         api.vibrate([100, 60, 100, 60, 300]);
         api.flash('gold');
-        say(`🏁 完成！第 ${e.rank} 名`, 4);
+        say(tr('race.finish', { n: e.rank }), 4);
         break;
       case 'cp':
         api.vibrate([30, 30, 60]);
         api.flash('go');
-        say(`🚩 存檔點 ${e.cp + 1}`);
+        say(tr('race.cp', { n: e.cp + 1 }));
         break;
       case 'fall':
         api.vibrate([300]);
         api.flash('bomb');
-        say('掉下去了！回存檔點');
+        say(tr('race.fell'));
         break;
       case 'squash':
         api.vibrate([40, 30, 80]);
         api.flash('gold');
-        say('🥞 壓扁別人了！');
+        say(tr('race.squashOther'));
         break;
       case 'squashed':
         api.vibrate([300, 60, 100]);
         api.flash('bomb');
-        say('🥞 你被壓扁了！');
+        say(tr('race.squashed'));
         break;
       case 'dlv':
         api.vibrate(14);
         break;
       case 'boost':
         api.vibrate(60);
-        say(e.lv >= 2 ? '🔥 甩尾大加速！' : '💨 甩尾加速！', 1);
+        say(tr(e.lv >= 2 ? 'race.boostBig' : 'race.boost'), 1);
         break;
       default:
         break;

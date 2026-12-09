@@ -1,54 +1,68 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-title-key="doc.hub">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GYRO PARTY 體感派對</title>
+  <title>GYRO PARTY</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
   <link rel="stylesheet" href="css/hub.css">
 </head>
 <body>
+  <div class="hub-bg" aria-hidden="true">
+    <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+    <i class="gyro g1"></i><i class="gyro g2"></i>
+  </div>
+
   <!-- 大廳：加入 + 選遊戲 -->
-  <div id="hub" class="layer lobby">
-    <div class="lobby-left glass">
-      <h1 class="title"><span class="t1">GYRO</span><span class="t2">PARTY</span></h1>
-      <p class="tagline">體感派對 · 手機就是控制器 · 最多 4 人</p>
-      <div id="join-home">
+  <div id="hub" class="layer hub">
+    <header class="hub-top" id="hub-top">
+      <h1 class="brand"><span class="t1">GYRO</span><span class="t2">PARTY</span></h1>
+      <p class="brand-sub" data-i18n="hub.tagline"></p>
+      <!-- 大廳時在標題列右邊；進遊戲時 hub.js 會把它移到 body，變成角落的小按鈕 -->
+      <div class="corner-tools" id="corner-tools">
+        <span id="sound-hint" class="tool-btn sound-hint" data-i18n-title="hub.soundOff">🔇</span>
+        <button id="btn-fs" class="tool-btn btn-fs" data-i18n-title="hub.fs">⛶</button>
+      </div>
+    </header>
+
+    <main class="hub-main">
+      <section class="hub-join glass" id="join-home">
         <div id="join" class="join">
           <div class="qr-card">
             <canvas id="qr" width="260" height="260"></canvas>
-            <div class="qr-wait" id="qr-wait">準備中…</div>
+            <div class="qr-wait" id="qr-wait" data-i18n="hub.preparing"></div>
           </div>
-          <div class="room">房號 <b id="room-code">----</b></div>
-          <div class="join-url" id="join-url"></div>
-          <label class="ip-pick hidden" id="ip-pick">網路介面
-            <select id="ip-select"></select>
-          </label>
-          <div class="net-status" id="net-status"><i></i><span>啟動中…</span></div>
-          <div class="fw-note hidden" id="fw-note"></div>
-          <div class="mode-note" id="mode-note"></div>
+          <div class="join-info">
+            <div class="room"><span class="room-l" data-i18n="hub.room"></span><b id="room-code">----</b></div>
+            <div class="join-url" id="join-url"></div>
+            <label class="ip-pick hidden" id="ip-pick"><span data-i18n="hub.netIf"></span>
+              <select id="ip-select"></select>
+            </label>
+            <div class="net-status" id="net-status"><i></i><span></span></div>
+            <div class="fw-note hidden" id="fw-note"></div>
+            <div class="mode-note" id="mode-note"></div>
+          </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <div class="lobby-right glass">
-      <h2>玩家</h2>
-      <div class="slots" id="hub-slots"></div>
-      <div class="hub-count" id="hub-count"></div>
-      <h2>選擇遊戲</h2>
-      <div class="game-cards" id="game-cards"></div>
-      <div class="sub-hint">手機上也可以選遊戲 · <kbd>1</kbd><kbd>2</kbd> 直接開始 · <kbd>F</kbd> 全螢幕 · <kbd>M</kbd> 加入測試玩家 · 遊戲中 <kbd>Esc</kbd> 結束</div>
-    </div>
+      <section class="hub-right">
+        <div class="game-cards" id="game-cards"></div>
+        <div class="hub-players glass">
+          <div class="hp-head"><span data-i18n="hub.players"></span><b id="hub-count">0/4</b></div>
+          <div class="pl-row" id="hub-slots"></div>
+        </div>
+      </section>
+    </main>
   </div>
 
   <!-- 遊戲畫面（各遊戲自己畫） -->
   <div id="game-root"></div>
 
-  <div id="hub-loading" class="hub-loading hidden"><div class="spin"></div>載入遊戲中…</div>
-  <div id="hub-toast" class="hub-toast hidden"></div>
-  <div id="sound-hint" class="sound-hint">🔈 點一下畫面開啟音效</div>
-  <button id="btn-fs" class="btn-fs" title="全螢幕 (F)">⛶</button>
 
+  <div id="hub-loading" class="hub-loading hidden"><div class="spin"></div><span data-i18n="hub.loading"></span></div>
+  <div id="hub-toast" class="hub-toast hidden"></div>
+
+  <script src="js/i18n.js"></script>
   <script src="js/games.js"></script>
   <script src="js/net.js"></script>
   <script src="vendor/qrcode.js"></script>

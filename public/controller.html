@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-title-key="doc.pad">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#16101c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>GYRO PARTY 手機控制器</title>
+  <title>GYRO PARTY</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
   <link rel="stylesheet" href="css/pad.css">
 </head>
@@ -14,40 +14,34 @@
   <div id="vp">
     <!-- 加入前 -->
     <section id="scr-setup" class="screen active">
-      <div class="logo"><span class="t1">GYRO</span><span class="t2">PARTY</span></div>
-      <p class="sub">體感派對 · 手機控制器</p>
-      <div class="room-line">房號 <b id="room-code">----</b></div>
+      <div class="setup-bar" id="setup-bar"></div>
+      <div class="setup-hero">
+        <div class="logo"><span class="t1">GYRO</span><span class="t2">PARTY</span></div>
+        <p class="sub" data-i18n="pad.sub"></p>
+      </div>
+      <div class="room-chip"><span data-i18n="hub.room"></span><b id="room-code">----</b></div>
 
       <label class="field">
-        <span>你的名字</span>
-        <input id="name" maxlength="8" placeholder="輸入暱稱" autocomplete="off" enterkeyhint="done">
+        <span data-i18n="pad.name"></span>
+        <input id="name" maxlength="8" data-i18n-ph="pad.namePh" autocomplete="off" enterkeyhint="done">
       </label>
 
-      <div class="howto">
-        <div class="howto-ic">📱</div>
-        <ol>
-          <li>這支手機就是你的<b>體感控制器</b></li>
-          <li>加入後選一個遊戲，<b>每個遊戲的拿法不一樣</b>，畫面會告訴你</li>
-          <li>遊戲靠<b>陀螺儀</b>，詢問「動作與方向」權限時請按<b>允許</b></li>
-        </ol>
-      </div>
-
       <div id="setup-warn" class="warn hidden"></div>
-      <button id="btn-join" class="big-btn">加入遊戲</button>
-      <p class="tiny">按下後若詢問「動作與方向」權限，請選擇<b>允許</b></p>
+      <button id="btn-join" class="big-btn" data-i18n="pad.join"></button>
     </section>
 
     <!-- 大廳：選遊戲 -->
     <section id="scr-hub" class="screen">
       <header class="top">
         <div class="badge js-badge">P1</div>
-        <div class="pname js-name">玩家</div>
-        <div class="conn js-conn"><i></i><span>已連線</span></div>
+        <div class="pname js-name"></div>
+        <div class="conn js-conn"><i></i><span></span></div>
       </header>
-      <h2 class="hub-h">選擇遊戲</h2>
+      <h2 class="hub-h" data-i18n="pad.pick"></h2>
       <div class="hub-games" id="hub-games"></div>
-      <p class="tiny">任何一個人選好，大家就會一起進入那個遊戲（電腦畫面上也可以選）</p>
-      <label class="vib-row"><input type="checkbox" id="vib"> 震動回饋</label>
+      <div class="hub-foot" id="hub-foot">
+        <label class="vib-row"><input type="checkbox" id="vib"> <span data-i18n="pad.vib"></span></label>
+      </div>
     </section>
 
     <!-- 遊戲中：各遊戲的控制器 -->
@@ -60,14 +54,15 @@
     <div id="overlay" class="overlay hidden">
       <div class="ov-box">
         <div class="ov-icon" id="ov-icon">⏳</div>
-        <div class="ov-text" id="ov-text">連線中…</div>
-        <button id="ov-btn" class="big-btn hidden">重試</button>
+        <div class="ov-text" id="ov-text"></div>
+        <button id="ov-btn" class="big-btn hidden"></button>
       </div>
     </div>
     <div id="item-toast" class="item-toast hidden"><div class="it-icon" id="it-icon"></div><div class="it-text"><b id="it-name"></b><span id="it-msg"></span></div></div>
     <div id="flash" class="flash"></div>
   </div>
 
+  <script src="js/i18n.js"></script>
   <script src="js/games.js"></script>
   <script src="js/net.js"></script>
   <script src="js/pad.js"></script>

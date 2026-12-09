@@ -41,7 +41,8 @@
 .sel-desc { font-size: 13px; color: var(--dim); }
 .sel-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .stat { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
-.stat span { width: 30px; }
+.stat span { width: 2.6em; flex: 0 0 auto; }
+html[data-lang="en"] .stat span { width: 4.8em; }
 .pips { display: flex; gap: 3px; }
 .pips i { width: 14px; height: 9px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); }
 .pips i.on { background: var(--c); }
@@ -152,7 +153,6 @@
 .rm-h { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
 .rm-h button { background: none; border: 0; color: var(--txt); font-size: 20px; }
 .rm-race.disabled { opacity: 0.5; }
-.rm-race.disabled::after { content: "只有在等待區時可以改"; font-size: 11px; color: var(--dim); }
 .rm-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); flex-wrap: wrap; }
 .rm-row > span { min-width: 88px; }
 .rm-row input[type="range"] { flex: 1; accent-color: var(--c); }

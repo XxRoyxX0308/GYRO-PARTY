@@ -1,4 +1,7 @@
 /* 切水果 — 手機控制器：陀螺儀 → 螢幕座標（直拿，頂端指向螢幕） */
+import './lang.js';
+
+const { t } = window.I18N;
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
 
@@ -20,30 +23,30 @@ export function create(api) {
   <div class="sp-wrap" id="sp">
     ${api.headerHTML()}
     <div class="score-wrap">
-      <div class="score-label">🍉 切水果 · 分數</div>
+      <div class="score-label">${t('slice.score')}</div>
       <div class="score" id="sp-score">0</div>
-      <div class="phase" id="sp-phase">等待開始…</div>
+      <div class="phase" id="sp-phase"></div>
       <div class="fx-list" id="sp-fx"></div>
     </div>
     <div class="recenter" id="sp-recenter">
       <div class="aim"><div class="dot" id="sp-dot"></div></div>
-      <div class="rc-text"><b>點畫面＝重新置中</b><span>先把手機頂端對準電視中央再點</span></div>
+      <div class="rc-text"><b>${t('slice.recenter')}</b></div>
     </div>
     <div class="actions">
-      <button id="sp-start" class="big-btn">開始遊戲</button>
+      <button id="sp-start" class="big-btn">${t('common.start')}</button>
     </div>
-    <button id="sp-hub" class="sp-ghost">← 換別的遊戲</button>
+    <button id="sp-hub" class="sp-ghost">← ${t('common.switchGame')}</button>
     <details id="sp-settings" class="settings">
-      <summary>⚙️ 設定</summary>
-      <label class="row">靈敏度
+      <summary>⚙️ ${t('common.settings')}</summary>
+      <label class="row">${t('common.sens')}
         <input type="range" id="sp-sens" min="1" max="10" step="1">
         <span id="sp-sens-val"></span>
       </label>
-      <div class="row grip">握法
-        <label><input type="radio" name="sp-grip" value="top"> 遙控器（頂端指向）</label>
-        <label><input type="radio" name="sp-grip" value="back"> 相機（背面指向）</label>
+      <div class="row grip">${t('slice.grip')}
+        <label><input type="radio" name="sp-grip" value="top"> ${t('slice.grip.top')}</label>
+        <label><input type="radio" name="sp-grip" value="back"> ${t('slice.grip.back')}</label>
       </div>
-      <label class="row"><input type="checkbox" id="sp-vib"> 震動回饋</label>
+      <label class="row"><input type="checkbox" id="sp-vib"> ${t('pad.vib')}</label>
       <div class="row dbg" id="sp-dbg"></div>
     </details>
   </div>`;
@@ -79,10 +82,10 @@ export function create(api) {
   function renderEffects() {
     const el = $('sp-fx');
     if (!el) return;
-    const t = performance.now() / 1000;
+    const tm = performance.now() / 1000;
     let html = '';
     for (const [id, e] of Object.entries(effects)) {
-      const left = e.until - t;
+      const left = e.until - tm;
       if (left <= 0) {
         delete effects[id];
         continue;
@@ -102,26 +105,26 @@ export function create(api) {
     hub.classList.toggle('hidden', !(phase === 'lobby' || phase === 'results'));
     switch (phase) {
       case 'lobby':
-        el.textContent = '等待開始…';
-        btn.textContent = '開始遊戲';
+        el.textContent = t('slice.ph.lobby');
+        btn.textContent = t('common.start');
         btn.classList.remove('hidden');
         break;
       case 'countdown':
-        el.textContent = '準備！刀子對準螢幕';
+        el.textContent = t('slice.ph.countdown');
         btn.classList.add('hidden');
         break;
       case 'playing':
-        el.textContent = '遊戲中 — 揮刀！';
+        el.textContent = t('slice.ph.playing');
         btn.classList.add('hidden');
         break;
       case 'ending':
-        el.textContent = '時間到！';
+        el.textContent = t('slice.ph.ending');
         btn.classList.add('hidden');
         break;
       case 'results':
-        el.textContent = rankText || '結算中';
+        el.textContent = rankText || t('slice.ph.results');
         if (rankText) el.classList.add('big');
-        btn.textContent = '再玩一次';
+        btn.textContent = t('common.again');
         btn.classList.remove('hidden');
         break;
       default:
@@ -266,8 +269,12 @@ export function create(api) {
         break;
       case 'fx': {
         const col = /^#[0-9a-f]{3,8}$/i.test(m.col || '') ? m.col : '#d78bff';
-        api.toast({ icon: String(m.icon || ''), name: String(m.name || ''), text: String(m.text || ''), col, good: !!m.good });
-        if (m.dur > 0) effects[m.id] = { icon: String(m.icon || ''), name: String(m.name || ''), col, until: performance.now() / 1000 + +m.dur, bad: !m.good };
+        const id = String(m.id || '').replace(/[^a-z]/g, '');
+        const name = t('slice.item.' + id);
+        const dur = Math.round(+m.dur * 10) / 10 || 0;
+        const text = m.msg ? t('slice.m.' + String(m.msg).replace(/[^a-zA-Z]/g, ''), { p: `P${m.p | 0}`, n: m.n | 0, dur, name, desc: t('slice.desc.' + id) }) : '';
+        api.toast({ icon: String(m.icon || ''), name, text, col, good: !!m.good });
+        if (m.dur > 0) effects[id] = { icon: String(m.icon || ''), name, col, until: performance.now() / 1000 + +m.dur, bad: !m.good };
         renderEffects();
         document.documentElement.style.setProperty('--ic', col);
         if (m.id === 'freeze' && !m.good) {
@@ -287,8 +294,7 @@ export function create(api) {
         api.flash('gold');
         break;
       case 'result':
-        rankText = m.of > 1 ? `第 ${m.rank} 名！（${m.score} 分）` : `得分 ${m.score}`;
-        if (m.rank === 1 && m.of > 1) rankText = `🏆 第 1 名！（${m.score} 分）`;
+        rankText = m.of > 1 ? t(m.rank === 1 ? 'slice.rank1' : 'slice.rank', { rank: m.rank, score: m.score }) : t('slice.solo', { score: m.score });
         renderPhase();
         api.vibrate(m.rank === 1 ? [80, 60, 80, 60, 200] : 120);
         break;
@@ -323,7 +329,7 @@ export function create(api) {
     setInterval(() => {
       if (!$('sp-settings').open) return;
       $('sp-dbg').textContent =
-        `連線:${api.transport()}  事件:${api.oriCount()}  ` +
+        `net:${api.transport()}  ev:${api.oriCount()}  ` +
         `yaw:${lastYaw.toFixed(1)} pitch:${lastPitch.toFixed(1)}  x:${nx.toFixed(2)} y:${ny.toFixed(2)}`;
     }, 200)
   );

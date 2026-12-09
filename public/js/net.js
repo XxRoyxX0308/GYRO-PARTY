@@ -41,7 +41,7 @@
   /* ================================================================== */
 
   /**
-   * handlers: { onStatus(text, level), onRoom(code), onConnect(id), onMessage(id, data), onDisconnect(id) }
+   * handlers: { onStatus(key, level), onRoom(code), onConnect(id), onMessage(id, data), onDisconnect(id) }
    */
   class HostNet {
     constructor(info, handlers) {
@@ -102,7 +102,7 @@
       const saved = sessionStorage.getItem('gp-room') || '';
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const url = `${proto}://${location.host}/ws?role=host&room=${encodeURIComponent(this.code || saved)}`;
-      this.h.onStatus('連線本機伺服器中…', 'wait');
+      this.h.onStatus('net.local.connecting', 'wait');
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.onmessage = (ev) => {
@@ -111,7 +111,7 @@
         if (m.e === 'room') {
           this.code = m.code;
           sessionStorage.setItem('gp-room', m.code);
-          this.h.onStatus('本機伺服器已連線', 'ok');
+          this.h.onStatus('net.local.ok', 'ok');
           this.h.onRoom(m.code);
         } else if (m.e === 'c') this.h.onConnect(m.id);
         else if (m.e === 'm') this.h.onMessage(m.id, m.d);
@@ -119,7 +119,7 @@
       };
       ws.onclose = () => {
         if (this.ws !== ws) return;
-        this.h.onStatus('與本機伺服器斷線，重新連線中…（請確認 npm start 仍在執行）', 'err');
+        this.h.onStatus('net.local.lost', 'err');
         setTimeout(() => this._startLocal(), 1500);
       };
     }
@@ -127,19 +127,19 @@
     /* ---------------- peer (WebRTC) ---------------- */
     _startPeer() {
       if (typeof Peer === 'undefined') {
-        this.h.onStatus('PeerJS 載入失敗', 'err');
+        this.h.onStatus('net.peer.fail', 'err');
         return;
       }
       this.conns = this.conns || new Map();
       const code = this.code || sessionStorage.getItem('gp-room-peer') || randomCode();
-      this.h.onStatus('連線配對伺服器中…', 'wait');
+      this.h.onStatus('net.peer.connecting', 'wait');
       const peer = new Peer(PEER_PREFIX + code.toLowerCase(), { debug: 1 });
       this.peer = peer;
 
       peer.on('open', () => {
         this.code = code;
         sessionStorage.setItem('gp-room-peer', code);
-        this.h.onStatus('配對伺服器已連線（WebRTC）', 'ok');
+        this.h.onStatus('net.peer.ok', 'ok');
         this.h.onRoom(code);
       });
 
@@ -166,7 +166,7 @@
 
       peer.on('disconnected', () => {
         // 與配對伺服器斷線（已建立的 P2P 連線不受影響），嘗試重連
-        this.h.onStatus('配對伺服器斷線，重新連線中…', 'wait');
+        this.h.onStatus('net.peer.lost', 'wait');
         setTimeout(() => {
           if (!peer.destroyed) peer.reconnect();
         }, 1500);
@@ -184,7 +184,7 @@
         }
         if (type === 'peer-unavailable') return;
         if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
-          this.h.onStatus('無法連到 PeerJS 配對伺服器（0.peerjs.com），重試中…', 'err');
+          this.h.onStatus('net.peer.unreachable', 'err');
           if (!this.code || peer.destroyed) {
             peer.destroy();
             setTimeout(() => this._startPeer(), 3000);
@@ -192,7 +192,7 @@
           return;
         }
         if (type === 'browser-incompatible') {
-          this.h.onStatus('此瀏覽器不支援 WebRTC', 'err');
+          this.h.onStatus('net.peer.noRtc', 'err');
           return;
         }
         console.warn('peer error', err);
@@ -306,7 +306,7 @@
     _fallback() {
       // 部分 iOS Safari 不允許 wss 連自簽憑證 → 改用 HTTP（SSE + POST）
       sessionStorage.setItem('gp-http-fallback', '1');
-      this.o.onStatus && this.o.onStatus('改用 HTTP 備援連線…');
+      this.o.onStatus && this.o.onStatus('net.http');
       this._http();
     }
 
@@ -375,7 +375,7 @@
     /* ---------------- PeerJS ---------------- */
     _peer() {
       if (typeof Peer === 'undefined') {
-        this.o.onStatus && this.o.onStatus('PeerJS 載入失敗');
+        this.o.onStatus && this.o.onStatus('net.peer.fail');
         return;
       }
       if (this.peer && !this.peer.destroyed) {

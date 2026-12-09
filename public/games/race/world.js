@@ -5,6 +5,9 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { ARENA } from './tracks.js';
 
+// 場景裡的文字（看板、標誌）跟著主畫面的語言
+const L = (key, fallback) => (window.I18N ? window.I18N.t(key) : fallback);
+
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1443,7 +1446,7 @@ function buildShortcutMarks(scene, T, th) {
     g.textAlign = 'center';
     g.fillText('SHORTCUT', w / 2, 52);
     g.font = '900 34px "Microsoft JhengHei", "PingFang TC", sans-serif';
-    g.fillText('捷徑 · 要甩尾', w / 2, 100);
+    g.fillText(L('race.sign.shortcut', '捷徑'), w / 2, 100);
   }, false);
   const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.5, metalness: 0.5 });
@@ -1914,7 +1917,8 @@ function smokeColumn(ctx, x, y, z, o = {}) {
 // 看板
 function billboards(ctx) {
   const { T, scene, th, rnd } = ctx;
-  const words = ['GYRO PARTY', 'TILT RACER', 'TURBO', 'DRIFT!', '甩尾大師', '全速前進', 'NO BRAKES', '體感賽車'];
+  const [w1, w2, w3] = L('race.bb', '甩尾大師|全速前進|體感賽車').split('|');
+  const words = ['GYRO PARTY', 'TILT RACER', 'TURBO', 'DRIFT!', w1, w2, 'NO BRAKES', w3];
   const pal = th.night ? [['#16161a', '#ff3d9a'], ['#16161a', '#29e0ff'], ['#16161a', '#ffd23f']] : [['#ffffff', '#e0263a'], ['#16161a', '#ffd23f'], ['#2a7fff', '#ffffff'], ['#ffd23f', '#16161a']];
   const postMat = new THREE.MeshStandardMaterial({ color: 0x55575e, roughness: 0.6, metalness: 0.4 });
   let made = 0, last = -999;
@@ -2269,7 +2273,8 @@ const DECOR = {
     scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: glowTexture(), color: 0xffd9a0, size: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
 
     // 霓虹招牌（面向賽道）
-    const neonWords = ['GYRO', 'PARTY', 'TURBO', '賽車', 'NEON', 'DRIFT', '夜市', 'HOTEL', '24H'];
+    const [n1, n2] = L('race.neon', '賽車|夜市').split('|');
+    const neonWords = ['GYRO', 'PARTY', 'TURBO', n1, 'NEON', 'DRIFT', n2, 'HOTEL', '24H'];
     const neonCols = ['#ff3d9a', '#29e0ff', '#ffd23f', '#7dff9b', '#b07dff'];
     const signs = [];
     for (let k = 0; k < 14; k++) {
@@ -2699,8 +2704,6 @@ export function buildArenaScene() {
     g.textBaseline = 'middle';
     g.fillStyle = 'rgba(255,255,255,0.32)';
     g.fillText('WAITING ZONE', w / 2, h / 2 - 210);
-    g.font = '900 46px "Microsoft JhengHei", "PingFang TC", sans-serif';
-    g.fillText('按住右半邊蓄力 · 放開跳起來壓扁別人！', w / 2, h / 2 + 220);
   }, false);
   const seg = 2;
   const geo = new THREE.PlaneGeometry(A.hx * 2, A.hz * 2, (A.hx * 2) / seg, (A.hz * 2) / seg);

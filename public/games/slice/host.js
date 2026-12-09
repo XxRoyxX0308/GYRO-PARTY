@@ -1,5 +1,8 @@
 /* 切水果 — 主畫面（電腦 / 電視）；由 GYRO PARTY 平台載入 */
 import './sprites.js';
+import './lang.js';
+
+const { t: tr } = window.I18N; // 這個檔案裡 t 常常是時間，翻譯用 tr
 
 let cssLoaded = false;
 function loadCss() {
@@ -16,26 +19,17 @@ const TEMPLATE = `
   <canvas id="game" class="full"></canvas>
   <div id="lobby" class="layer lobby">
     <div class="lobby-left glass">
-      <h1 class="title"><span class="t1">SLICE</span><span class="t2">切水果</span></h1>
-      <p class="tagline">手機就是你的刀 · 最多 4 人體感切水果</p>
+      <h1 class="title"><span class="t1">SLICE</span><span class="t2" data-i18n="slice.t2"></span></h1>
       <div id="slice-join"></div>
     </div>
     <div class="lobby-right glass">
-      <h2>玩家</h2>
+      <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="slots"></div>
-      <ol class="steps">
-        <li>用手機相機<b>掃描 QR code</b> 加入</li>
-        <li>像拿遙控器一樣握住手機，<b>頂端對準螢幕</b></li>
-        <li><b>揮動手機</b>移動刀子，快速劃過水果就能切開</li>
-        <li>多切連斬有加分、金色星果 +5、<b>碰到炸彈扣分又暈眩</b></li>
-        <li>發光的 <b>🎁 寶箱果</b>要砍很多下才會打開，<b>切到掉出來的道具</b>就會直接使用</li>
-      </ol>
-      <div class="round-pick" id="round-pick">回合時間
+      <div class="round-pick" id="round-pick"><span data-i18n="slice.round"></span>
         <div class="seg" id="round-seg"></div>
       </div>
-      <button id="btn-start" class="btn-primary" disabled>等待玩家加入…</button>
-      <button id="btn-hub" class="btn-ghost slice-hub">← 選擇其他遊戲</button>
-      <div class="sub-hint">手機上也可以按「開始遊戲」 · <kbd>Space</kbd> 開始 · <kbd>M</kbd> 加入滑鼠玩家 · <kbd>Esc</kbd> 結束這局</div>
+      <button id="btn-start" class="btn-primary" disabled></button>
+      <button id="btn-hub" class="btn-ghost slice-hub" data-i18n="slice.otherGame"></button>
     </div>
   </div>
   <div id="hud" class="layer hidden">
@@ -46,14 +40,13 @@ const TEMPLATE = `
   <div id="center-text" class="layer"></div>
   <div id="results" class="layer hidden">
     <div class="results-box glass">
-      <h2>🏆 結算</h2>
+      <h2 data-i18n="slice.results"></h2>
       <div id="res-list" class="res-list"></div>
       <div class="res-btns">
-        <button id="btn-again" class="btn-primary">再玩一次</button>
-        <button id="btn-lobby" class="btn-ghost">回大廳</button>
-        <button id="btn-hub2" class="btn-ghost">換遊戲</button>
+        <button id="btn-again" class="btn-primary" data-i18n="common.again"></button>
+        <button id="btn-lobby" class="btn-ghost" data-i18n="common.lobby"></button>
+        <button id="btn-hub2" class="btn-ghost" data-i18n="common.switchGame"></button>
       </div>
-      <div class="sub-hint">手機上也可以按「再玩一次」 · <kbd>Esc</kbd> 回大廳</div>
     </div>
   </div>
   <canvas id="fx" class="full fx"></canvas>
@@ -62,6 +55,7 @@ const TEMPLATE = `
 export function create(api) {
   loadCss();
   api.root.innerHTML = TEMPLATE;
+  I18N.apply(api.root);
   const { TYPES, FRUITS, SCALE } = window.SPSprites;
   const $ = (id) => document.getElementById(id);
   const listeners = [];
@@ -90,18 +84,21 @@ export function create(api) {
 
   /* 道具：self＝自己變強、others＝整其他人、all＝全場效果 */
   const ITEMS = {
-    big: { icon: '🗡️', name: '巨刃', col: '#ff9f1c', dur: 8, kind: 'self', desc: '刀變超大' },
-    double: { icon: '×2', name: '雙倍分數', col: '#ffd23f', dur: 10, kind: 'self', desc: '得分加倍', text: true },
-    magnet: { icon: '🧲', name: '磁鐵', col: '#ff5d7a', dur: 8, kind: 'self', desc: '水果被刀吸過來、炸彈被推開' },
-    chain: { icon: '⚡', name: '連鎖閃電', col: '#7df9ff', dur: 8, kind: 'self', desc: '切一顆會電到旁邊的水果' },
-    shield: { icon: '🛡️', name: '護盾', col: '#46e08a', dur: 12, kind: 'self', desc: '不怕炸彈和別人的道具' },
-    freeze: { icon: '❄️', name: '冰凍', col: '#9be7ff', dur: 3.5, kind: 'others', desc: '其他人被凍在原地' },
-    flip: { icon: '🔄', name: '左右顛倒', col: '#c77dff', dur: 6, kind: 'others', desc: '其他人的刀左右相反' },
-    steal: { icon: '💰', name: '小偷', col: '#ffe066', dur: 0, kind: 'others', desc: '從領先的人偷分數' },
-    slow: { icon: '🐢', name: '慢動作', col: '#80ffdb', dur: 6, kind: 'all', desc: '全場水果變慢' },
-    rain: { icon: '🌈', name: '水果雨', col: '#ff77e1', dur: 0, kind: 'all', desc: '一大波水果湧出' },
+    big: { icon: '🗡️', col: '#ff9f1c', dur: 8, kind: 'self' },
+    double: { icon: '×2', col: '#ffd23f', dur: 10, kind: 'self', text: true },
+    magnet: { icon: '🧲', col: '#ff5d7a', dur: 8, kind: 'self' },
+    chain: { icon: '⚡', col: '#7df9ff', dur: 8, kind: 'self' },
+    shield: { icon: '🛡️', col: '#46e08a', dur: 12, kind: 'self' },
+    freeze: { icon: '❄️', col: '#9be7ff', dur: 3.5, kind: 'others' },
+    flip: { icon: '🔄', col: '#c77dff', dur: 6, kind: 'others' },
+    steal: { icon: '💰', col: '#ffe066', dur: 0, kind: 'others' },
+    slow: { icon: '🐢', col: '#80ffdb', dur: 6, kind: 'all' },
+    rain: { icon: '🌈', col: '#ff77e1', dur: 0, kind: 'all' },
   };
-  for (const [id, D] of Object.entries(ITEMS)) D.id = id;
+  for (const [id, D] of Object.entries(ITEMS)) {
+    D.id = id;
+    Object.defineProperty(D, 'name', { get: () => tr('slice.item.' + id) });
+  }
   const ITEM_WEIGHTS = { big: 12, double: 10, magnet: 9, chain: 9, shield: 8, freeze: 12, flip: 9, steal: 8, slow: 8, rain: 8 };
   const TIMED_FX = ['big', 'double', 'magnet', 'chain', 'shield', 'freeze', 'flip'];
 
@@ -120,6 +117,7 @@ export function create(api) {
   const randInt = (a, b) => Math.floor(rand(a, b + 1));
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const lerp = (a, b, k) => a + (b - a) * k;
   const hexRgb = (h) => {
     const n = parseInt(h.slice(1), 16);
@@ -409,7 +407,7 @@ export function create(api) {
       const d = document.createElement('div');
       d.className = 'slot';
       d.style.setProperty('--c', PLAYER_COLORS[i].hex);
-      d.innerHTML = `<button class="kick" title="移除玩家">✕</button><div class="pn">P${i + 1}</div><div class="nm"></div><div class="st"></div>`;
+      d.innerHTML = `<button class="kick" title="${tr('hub.kick')}">✕</button><div class="pn">P${i + 1}</div><div class="nm"></div><div class="st"></div>`;
       d.querySelector('.kick').onclick = () => {
         const p = players[i];
         if (p) api.kick(p.hub);
@@ -427,21 +425,21 @@ export function create(api) {
       if (!d) continue;
       d.classList.toggle('on', !!p);
       d.classList.toggle('off', !!p && !p.connected);
-      d.querySelector('.nm').textContent = p ? p.name : '等待加入';
+      d.querySelector('.nm').textContent = p ? p.name : tr('hub.open');
       d.querySelector('.st').textContent = !p
-        ? '掃描 QR code'
+        ? ''
         : !p.connected
-          ? '斷線中…'
+          ? tr('hub.disc')
           : p.isMouse
-            ? '滑鼠控制'
+            ? tr('slice.mouse')
             : p.hasPos
-              ? '✔ 已連線 · 陀螺儀 OK'
-              : '已連線 · 等待陀螺儀…';
+              ? '✔ ' + tr('slice.gyroOk')
+              : tr('slice.gyroWait');
     }
     const n = activeCount();
     const b = $('btn-start');
     b.disabled = n === 0;
-    b.textContent = n ? `開始遊戲 ▶（${n} 人）` : '等待玩家加入…';
+    b.textContent = n ? tr('slice.startN', { n }) : tr('slice.waiting');
   }
 
   function buildHud() {
@@ -460,7 +458,7 @@ export function create(api) {
       d.innerHTML = `<div class="pn">P${p.slot + 1}</div><div><div class="nm"></div><div class="sc">0</div><div class="tag"></div></div><div class="fxs"></div>`;
       d.querySelector('.nm').textContent = p.name;
       d.querySelector('.sc').textContent = p.score;
-      d.querySelector('.tag').textContent = p.connected ? '' : '訊號中斷';
+      d.querySelector('.tag').textContent = p.connected ? '' : tr('slice.signal');
       p.el = d;
       p.fxShown = '';
       groups[p.slot < 2 ? 0 : 1].appendChild(d);
@@ -535,7 +533,7 @@ export function create(api) {
 
   function endRound() {
     setPhase('ending');
-    showCenter('時間到！', '', 1600);
+    showCenter(tr('slice.timeUp'), '', 1600);
     SFX.end();
     G.queue = [];
     for (const f of G.fruits) {
@@ -573,7 +571,7 @@ export function create(api) {
       row.style.animationDelay = `${i * 0.12}s`;
       row.innerHTML = `<div class="rk">${medal}</div><div class="pn">P${p.slot + 1}</div><div><div class="nm"></div><div class="stats"></div></div><div class="sc">${p.score}</div>`;
       row.querySelector('.nm').textContent = p.name;
-      row.querySelector('.stats').textContent = `切了 ${p.sliced} 個 · 最高 ${p.maxCombo} 連斬 · 道具 ${p.items} 個 · 炸彈 ${p.bombs} 次`;
+      row.querySelector('.stats').textContent = tr('slice.stats', { sliced: p.sliced, combo: p.maxCombo, items: p.items, bombs: p.bombs });
       el.appendChild(row);
       net.send(p.cid, { t: 'result', rank, score: p.score, of: list.length });
     });
@@ -689,7 +687,6 @@ export function create(api) {
     f.lastHit = {};
     f.hitT = 0;
     f.cracks = makeCracks((Math.random() * 1e9) | 0);
-    toast(`🎁 寶箱果來了！砍 ${f.hp} 下打開，切到道具就能使用`, '#d78bff');
     SFX.chestAppear();
     return f;
   }
@@ -735,7 +732,7 @@ export function create(api) {
       const pts = CHEST_BREAK_PTS * (has(p, 'double', t) ? 2 : 1);
       p.score += pts;
       updateScore(p);
-      popup(f.x, f.y - f.r, `破殼 +${pts}`, p.col.hex, 1.4, true);
+      popup(f.x, f.y - f.r, tr('slice.crack', { n: pts }), p.col.hex, 1.4, true);
     }
     net.send(p.cid, { t: 'hit', k: 'chestopen', score: p.score });
     // 掉出道具（3 人以上掉 2 個）
@@ -781,10 +778,12 @@ export function create(api) {
   }
 
   /* ---------------- 道具效果 ---------------- */
-  // 通知手機：dur > 0 時手機會顯示倒數
-  function itemMsg(o, D, good, text, dur = 0) {
-    net.send(o.cid, { t: 'fx', id: D.id, icon: D.icon, name: D.name, col: D.col, dur, good, text });
+  // 通知手機：dur > 0 時手機會顯示倒數。文字由手機依自己的語言組（msg = slice.m.* 的 key）
+  function itemMsg(o, D, good, msg, dur = 0, extra = null) {
+    net.send(o.cid, { t: 'fx', id: D.id, icon: D.icon, col: D.col, dur, good, msg, ...(extra || {}) });
   }
+  const pTag = (p) => `P${p.slot + 1}`;
+  const itemTag = (D) => `${D.icon} ${D.name}`;
 
   function collectItem(it, p, t) {
     it.alive = false;
@@ -799,9 +798,10 @@ export function create(api) {
     applyItem(it.id, p, t);
   }
 
-  function applyItem(id, p, t) {
+  function applyItem(id, p, tm) {
     const D = ITEMS[id];
-    const tag = `P${p.slot + 1} ${p.name}`;
+    const who = `P${p.slot + 1} ${esc(p.name)}`;
+    const item = itemTag(D);
     const others = players.filter((o) => o && o !== p && o.connected);
     switch (id) {
       case 'big':
@@ -809,41 +809,41 @@ export function create(api) {
       case 'magnet':
       case 'chain':
       case 'shield':
-        p.fx[id] = t + D.dur;
-        toast(`${tag} 拿到 <b>${D.icon} ${D.name}</b>：${D.desc} ${D.dur} 秒`, D.col);
-        itemMsg(p, D, true, `${D.desc} ${D.dur} 秒！`, D.dur);
-        popup(p.x, p.y - R0, `${D.icon} ${D.name}`, D.col, 1.2, true);
+        p.fx[id] = tm + D.dur;
+        toast(tr('slice.t.got', { who, item }), D.col);
+        itemMsg(p, D, true, 'self', D.dur);
+        popup(p.x, p.y - R0, item, D.col, 1.2, true);
         break;
       case 'freeze':
       case 'flip': {
         const hit = [];
         for (const o of others) {
-          if (has(o, 'shield', t)) {
-            popup(o.x, o.y - R0, '🛡️ 擋下！', '#46e08a', 1.1, true);
-            itemMsg(o, D, true, `護盾擋下了 P${p.slot + 1} 的${D.name}！`);
+          if (has(o, 'shield', tm)) {
+            popup(o.x, o.y - R0, tr('slice.block'), '#46e08a', 1.1, true);
+            itemMsg(o, D, true, 'blocked', 0, { p: p.slot + 1 });
             SFX.block();
             continue;
           }
-          o.fx[id] = t + D.dur;
+          o.fx[id] = tm + D.dur;
           if (id === 'freeze') {
             endSwipe(o);
             o.trail = [];
           }
           hit.push(o);
-          itemMsg(o, D, false, id === 'freeze' ? `被 P${p.slot + 1} 冰凍了！` : `被 P${p.slot + 1} 弄得左右顛倒！`, D.dur);
+          itemMsg(o, D, false, id === 'freeze' ? 'frozen' : 'flipped', D.dur, { p: p.slot + 1 });
         }
-        toast(`${tag} 使用 <b>${D.icon} ${D.name}</b>：${hit.length ? `${hit.map((o) => `P${o.slot + 1}`).join('、')} ${D.desc.replace('其他人', '')} ${D.dur} 秒` : '可惜全被擋下'}`, D.col);
-        itemMsg(p, D, true, hit.length ? `${D.name}成功！影響 ${hit.length} 人` : '被護盾擋下了…');
+        toast(hit.length ? tr('slice.t.hit', { who, item, targets: hit.map(pTag).join(' ') }) : tr('slice.t.blocked', { who, item }), D.col);
+        itemMsg(p, D, true, hit.length ? 'ok' : 'allBlocked', 0, { n: hit.length });
         if (id === 'freeze') SFX.freeze();
         else SFX.flip();
         break;
       }
       case 'steal': {
-        const cand = others.filter((o) => !has(o, 'shield', t) && o.score > 0).sort((a, b) => b.score - a.score);
+        const cand = others.filter((o) => !has(o, 'shield', tm) && o.score > 0).sort((a, b) => b.score - a.score);
         const v = cand[0];
         if (!v) {
-          toast(`${tag} 使用 <b>💰 小偷</b>：沒有東西可以偷 😅`, D.col);
-          itemMsg(p, D, true, '沒有東西可以偷 😅');
+          toast(tr('slice.t.nothing', { who, item }), D.col);
+          itemMsg(p, D, true, 'nothing');
           break;
         }
         const amt = Math.min(v.score, clamp(Math.round(v.score * 0.25), 3, 15));
@@ -855,16 +855,16 @@ export function create(api) {
         popup(p.x, p.y - R0, `💰 +${amt}`, p.col.hex, 1.4, true);
         net.send(v.cid, { t: 'score', score: v.score });
         net.send(p.cid, { t: 'score', score: p.score });
-        itemMsg(v, D, false, `被 P${p.slot + 1} 偷走 ${amt} 分！`);
-        itemMsg(p, D, true, `從 P${v.slot + 1} 偷到 ${amt} 分！`);
-        toast(`${tag} 使用 <b>💰 小偷</b>：從 P${v.slot + 1} 偷走 ${amt} 分！`, D.col);
+        itemMsg(v, D, false, 'stolen', 0, { p: p.slot + 1, n: amt });
+        itemMsg(p, D, true, 'stole', 0, { p: v.slot + 1, n: amt });
+        toast(tr('slice.t.steal', { who, victim: pTag(v), n: amt }), D.col);
         SFX.steal();
         break;
       }
       case 'slow':
         G.slowUntil = G.clock + D.dur;
-        toast(`${tag} 使用 <b>🐢 慢動作</b>：全場水果變慢 ${D.dur} 秒`, D.col);
-        for (const o of players) if (o) itemMsg(o, D, true, o === p ? `全場慢動作 ${D.dur} 秒！` : `P${p.slot + 1} 開了慢動作`, D.dur);
+        toast(tr('slice.t.used', { who, item }), D.col);
+        for (const o of players) if (o) itemMsg(o, D, true, o === p ? 'slowMe' : 'slowOther', D.dur, { p: p.slot + 1 });
         SFX.slow();
         break;
       case 'rain':
@@ -872,8 +872,8 @@ export function create(api) {
           const kind = Math.random() < 0.18 ? 'gold' : pick(FRUITS);
           G.queue.push({ at: G.clock + i * 0.1 + rand(0, 0.1), fn: () => launch(kind, null, false) });
         }
-        toast(`${tag} 使用 <b>🌈 水果雨</b>！`, D.col);
-        itemMsg(p, D, true, '水果雨來了，快切！');
+        toast(tr('slice.t.used', { who, item }), D.col);
+        itemMsg(p, D, true, 'rain');
         SFX.frenzy();
         break;
       default:
@@ -1076,7 +1076,7 @@ export function create(api) {
       G.flash = 0.35;
       SFX.bomb();
       SFX.block();
-      popup(f.x, f.y, '🛡️ 擋下！', '#46e08a', 1.5, true);
+      popup(f.x, f.y, tr('slice.block'), '#46e08a', 1.5, true);
       net.send(p.cid, { t: 'hit', k: 'block', score: p.score });
       return;
     }
@@ -1106,7 +1106,7 @@ export function create(api) {
       const bonus = n * (has(p, 'double', now()) ? 2 : 1);
       p.score += bonus;
       updateScore(p);
-      popup(p.x, p.y - R0, `${n} 連斬！+${bonus}`, p.col.hex, 1.5, true);
+      popup(p.x, p.y - R0, tr('slice.combo', { n, b: bonus }), p.col.hex, 1.5, true);
       SFX.combo(n);
       net.send(p.cid, { t: 'hit', k: 'combo', n, score: p.score });
     }
@@ -1218,14 +1218,14 @@ export function create(api) {
       }
       if (G.phaseT >= 3) {
         setPhase('playing');
-        showCenter('開始！', '', 600);
+        showCenter(tr('slice.go'), '', 600);
         SFX.go();
       }
     } else if (G.phase === 'playing') {
       G.timeLeft -= dt;
       if (G.timeLeft <= FRENZY_TIME && !G.frenzyShown) {
         G.frenzyShown = true;
-        showCenter('狂熱時間！<small>最後 10 秒 · 沒有炸彈</small>', 'frenzy', 1400);
+        showCenter(tr('slice.frenzy'), 'frenzy', 1400);
         SFX.frenzy();
         net.broadcast({ t: 'frenzy' });
       }
@@ -1871,7 +1871,7 @@ export function create(api) {
       gx.textAlign = 'center';
       gx.textBaseline = 'top';
       gx.fillStyle = '#80ffdb';
-      gx.fillText(`🐢 慢動作 ${Math.ceil(left)}`, W / 2, Math.max(70, H * 0.11));
+      gx.fillText(tr('slice.slowmo', { n: Math.ceil(left) }), W / 2, Math.max(70, H * 0.11));
       gx.globalAlpha = 1;
     }
     for (const o of G.popups) {
@@ -1946,7 +1946,7 @@ export function create(api) {
     seg.innerHTML = '';
     for (const sec of ROUND_CHOICES) {
       const b = document.createElement('button');
-      b.textContent = sec >= 120 ? `${sec / 60} 分` : `${sec} 秒`;
+      b.textContent = sec >= 120 ? tr('common.min', { n: sec / 60 }) : tr('common.sec', { n: sec });
       b.classList.toggle('on', sec === G.roundTime);
       b.onclick = () => {
         G.roundTime = sec;

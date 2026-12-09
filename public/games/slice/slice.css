@@ -7,6 +7,7 @@
 .g-slice #results.hidden { display: none; }
 .g-slice .res-btns .btn-ghost { flex: 0 0 auto; width: auto; }
 .g-slice .title .t2 { font-family: var(--font); font-weight: 900; font-style: normal; font-size: 0.7em; }
+html[data-lang="en"] .g-slice .title .t2 { font-family: var(--display); font-style: italic; font-size: 0.42em; letter-spacing: 0.06em; transform: translateX(0.9em); }
 
 /* ---------------- HUD ---------------- */
 #hud { pointer-events: none; z-index: 20; }
