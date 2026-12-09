@@ -258,7 +258,7 @@ export function create(api) {
       pick.textContent = '選這台！';
     }
     const tr = st.tracks.find((x) => x.id === st.track);
-    $('r-mode-t').textContent = `${st.mode === 'race' ? '🏁 競速' : '🦘 跑酷'} · ${tr ? tr.name : ''}${st.mode === 'race' ? ` · ${st.laps} 圈` : ''}`;
+    $('r-mode-t').textContent = `${st.mode === 'race' ? '🏁 競速' : '🦘 跑酷'} · ${st.now || (tr ? tr.name : '')}${st.mode === 'race' ? ` · ${st.laps} 圈` : ''}`;
     $('r-note').textContent = racingNow ? '比賽進行中，選好車下一場就會加入' : '每個人的車都不一樣，左右滑或按箭頭換車';
   }
   function step(d) {

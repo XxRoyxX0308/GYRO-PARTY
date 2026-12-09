@@ -53,15 +53,47 @@ export function aiInput(c, S, dt) {
     A.lane = (Math.random() - 0.5) * (S.mode === 'parkour' ? 0.2 : 0.55);
   }
   const look = 8 + sp * 0.45;
-  const i = T.indexAt(T.wrapS(c.s + look));
-  const lat = A.lane * T.w[i];
-  const st = steerTo(c, T.px[i] + T.lx[i] * lat, T.pz[i] + T.lz[i] * lat);
-  out.steer = st.steer;
-
-  // 前方彎道曲率決定速度
-  let kmax = 0;
   const span = 18 + sp * 1.1;
-  for (let d = 0; d < span; d += 3) kmax = Math.max(kmax, Math.abs(T.kap[T.indexAt(T.wrapS(c.s + d))]));
+  // 捷徑：已經在捷徑上、或決定要抄捷徑（接近入口時擲一次骰子）→ 沿著捷徑開
+  let B = null, bs = 0;
+  if (T.branches && T.branches.length && S.mode === 'race') {
+    if (c.br >= 0) {
+      B = T.branches[c.br];
+      bs = c.bs || 0;
+    } else {
+      for (let k = 0; k < T.branches.length; k++) {
+        const Bk = T.branches[k];
+        let ds = c.s - Bk.s0;
+        if (ds < -T.L / 2) ds += T.L;
+        if (ds > T.L / 2) ds -= T.L;
+        if (ds > -70 && ds < 20) {
+          if (A.brK !== k) {
+            A.brK = k;
+            A.takeBr = Math.random() < 0.4;
+          }
+          if (A.takeBr && ds > -6) {
+            B = Bk;
+            bs = (Math.max(0, ds) * Bk.L) / (Bk.s1 - Bk.s0);
+          }
+        } else if (A.brK === k) A.brK = -1;
+      }
+    }
+  }
+  let kmax = 0;
+  // 捷徑又窄又彎：看近一點，才不會切到分隔島
+  const lookB = 3.5 + sp * 0.22;
+  if (B && bs + lookB < B.L) {
+    const j = B.indexAt(bs + lookB);
+    out.steer = steerTo(c, B.px[j], B.pz[j]).steer;
+    for (let d = 0; d < span; d += 2) kmax = Math.max(kmax, Math.abs(B.kap[B.indexAt(Math.min(B.L, bs + d))]));
+  } else {
+    const i = T.indexAt(T.wrapS(c.s + look));
+    const lat = A.lane * T.w[i];
+    out.steer = steerTo(c, T.px[i] + T.lx[i] * lat, T.pz[i] + T.lz[i] * lat).steer;
+    // 前方彎道曲率決定速度
+    for (let d = 0; d < span; d += 3) kmax = Math.max(kmax, Math.abs(T.kap[T.indexAt(T.wrapS(c.s + d))]));
+  }
+  const i = T.indexAt(T.wrapS(c.s + look));
   const vmax = Math.sqrt(26 / Math.max(kmax, 1e-3));
   out.gas = sp < vmax ? 1 : 0.3;
   out.brake = sp > vmax + 4 ? 0.5 : 0;

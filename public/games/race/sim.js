@@ -112,6 +112,7 @@ export function createSim(opt) {
     c.ti = loc.i;
     c.s = loc.s;
     c.prevS = loc.s;
+    c.br = -1;
     c.yaw = yaw != null ? yaw : Math.atan2(T.tx[i], T.tz[i]);
     c.vx = c.vy = c.vz = 0;
     c.yawRate = 0;
@@ -514,14 +515,23 @@ export function createSim(opt) {
       if (T) {
         const loc = T.locate(b.x, b.z, b.y, b.ti);
         b.ti = loc.i;
-        if (Math.abs(loc.lat) > loc.halfW + 0.6) {
+        let gy = null;
+        if (Math.abs(loc.lat) > loc.halfW + 0.6 && T.branches && T.branches.length) {
+          // 在捷徑上飛
+          const B = T.branchAt(b.x, b.y, b.z);
+          if (B && Math.abs(B._loc.lat) <= B._loc.halfW + 0.6) gy = B.surface(B._loc).h;
+        }
+        if (gy == null && Math.abs(loc.lat) > loc.halfW + 0.6) {
           b.life = 0;
           ev({ k: 'poof', x: b.x, y: b.y, z: b.z, big: b.kind === 'missile' });
           continue;
         }
-        if (!loc.hole) {
-          const gy = T.surface(loc).h + (b.kind === 'missile' ? 1.2 : 0.9);
+        if (gy != null) {
+          gy += b.kind === 'missile' ? 1.2 : 0.9;
           b.y += (gy - b.y) * Math.min(1, h * 18);
+        } else if (!loc.hole) {
+          const ty = T.surface(loc).h + (b.kind === 'missile' ? 1.2 : 0.9);
+          b.y += (ty - b.y) * Math.min(1, h * 18);
         } else b.y -= 8 * h;
       }
       for (const c of S.cars) {

@@ -19,7 +19,7 @@
 .rp-title small { font-family: var(--display); font-style: italic; color: #3fa9ff; letter-spacing: 0.08em; }
 .rp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--dim); }
 .rp-row .seg button { padding: 6px 10px; }
-.rp-tracks { display: flex; flex-direction: column; gap: 6px; }
+.rp-tracks { display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow-y: auto; padding-right: 2px; }
 .rp-track {
   font: inherit; text-align: left; cursor: pointer;
   color: var(--txt);
@@ -31,6 +31,7 @@
 }
 .rp-track b { font-size: 15px; }
 .rp-track span { font-size: 11.5px; color: var(--dim); }
+.rp-track.rnd b { color: #ffd23f; }
 .rp-track.on { border-color: #ffc83d; background: rgba(255, 200, 61, 0.14); box-shadow: 0 0 0 1px #ffc83d inset; }
 .rp-players { display: flex; flex-direction: column; gap: 6px; }
 .rp-pl {
@@ -86,6 +87,8 @@
 .race-results .res-row .sc small { font-size: 0.5em; color: var(--dim); }
 .race-load {
   position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
-  font-size: 28px; font-weight: 900; background: rgba(12, 10, 20, 0.7);
+  flex-direction: column; gap: 6px; text-align: center;
+  font-size: 44px; font-weight: 900; background: rgba(12, 10, 20, 0.72);
 }
+.race-load small { font-size: 18px; font-weight: 700; color: var(--dim); }
 .race .hidden { display: none !important; }

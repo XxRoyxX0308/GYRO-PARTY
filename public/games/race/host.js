@@ -17,6 +17,8 @@ const wrapPi = (a) => {
 const now = () => performance.now() / 1000;
 const LAP_CHOICES = [1, 2, 3, 4, 5];
 const END_WAIT = { race: 30, parkour: 45 };
+const RANDOM = 'random';
+const RANDOM_NAME = '🎲 隨機';
 const MAX_RACE = 600;
 const ITEM_DUR = { rocket: 2.6, shield: 9, tesla: 1.8 };
 const DRIFT_COL = [null, [70, 176, 255], [255, 160, 48], [208, 112, 255]];
@@ -200,7 +202,10 @@ export function create(api) {
     phase: 'select',
     phaseT: 0,
     mode: saved('mode', 'race') === 'parkour' ? 'parkour' : 'race',
-    trackBy: { race: saved('track-race', 'hills'), parkour: saved('track-parkour', 'sky') },
+    // 每個模式選的賽道（'random' = 每場隨機抽一條）
+    trackBy: { race: saved('pick-race', RANDOM), parkour: saved('pick-parkour', RANDOM) },
+    lastTrack: { race: null, parkour: null },
+    curTrack: null, // 這一場實際在跑的賽道
     laps: clamp(+saved('laps', 3) || 3, 1, 5),
     sim: null,
     arena: null,
@@ -211,11 +216,22 @@ export function create(api) {
     results: null,
     cdShown: -1,
   };
-  if (!TRACKS.some((t) => t.id === R.trackBy.race && t.mode === 'race')) R.trackBy.race = 'hills';
-  if (!TRACKS.some((t) => t.id === R.trackBy.parkour && t.mode === 'parkour')) R.trackBy.parkour = 'sky';
-  const trackDef = () => TRACKS.find((t) => t.id === R.trackBy[R.mode]);
+  for (const m of ['race', 'parkour']) if (R.trackBy[m] !== RANDOM && !TRACKS.some((t) => t.id === R.trackBy[m] && t.mode === m)) R.trackBy[m] = RANDOM;
+  // 這一場要跑哪條：選了隨機就從同模式的賽道裡抽（不會連續兩場一樣）
+  function pickTrack() {
+    const pool = TRACKS.filter((t) => t.mode === R.mode);
+    const want = R.trackBy[R.mode];
+    let def = want === RANDOM ? null : pool.find((t) => t.id === want);
+    if (!def) {
+      const last = R.lastTrack[R.mode];
+      const cand = pool.length > 1 ? pool.filter((t) => t.id !== last) : pool;
+      def = cand[(Math.random() * cand.length) | 0];
+    }
+    R.lastTrack[R.mode] = def.id;
+    return def;
+  }
   const PP = new Map(); // slot → 玩家的賽車資料
-  const cache = {}; // 賽道 id → { T, W }
+  const cache = new Map(); // 賽道 id → { T, W }（最多留 3 條，舊的釋放掉）
 
   const arenaWorld = buildArenaScene();
   const fxRoot = new THREE.Group();
@@ -337,6 +353,7 @@ export function create(api) {
     renderPanel();
     pushState();
   }
+  const racingPhase = () => R.phase === 'countdown' || R.phase === 'race' || R.phase === 'done' || R.phase === 'results';
   const isRacing = (pp) => R.racers.includes(pp) && (R.phase === 'countdown' || R.phase === 'race' || R.phase === 'done');
 
   /* ---------------- 等待區 ---------------- */
@@ -384,16 +401,27 @@ export function create(api) {
   }
 
   function getTrack(def) {
-    if (!cache[def.id]) {
+    let e = cache.get(def.id);
+    if (e) cache.delete(def.id);
+    else {
       const T = compileTrack(def);
-      cache[def.id] = { T, W: buildTrackScene(T) };
+      e = { T, W: buildTrackScene(T) };
     }
-    return cache[def.id];
+    cache.set(def.id, e);
+    while (cache.size > 3) {
+      const [id, old] = cache.entries().next().value;
+      cache.delete(id);
+      old.W.scene.remove(fxRoot);
+      old.W.dispose();
+    }
+    return e;
   }
 
   function requestStart() {
     if (R.phase !== 'select') return;
     if (!readyState().ok) return;
+    R.curTrack = pickTrack();
+    $('rload').innerHTML = `<small>本場賽道</small>${esc(R.curTrack.name)}<small>建造賽道中…</small>`;
     $('rload').classList.remove('hidden');
     // 讓「建造賽道中」先畫出來
     setTimeout(startRace, 30);
@@ -401,7 +429,7 @@ export function create(api) {
   }
 
   function startRace() {
-    const def = trackDef();
+    const def = R.curTrack || pickTrack();
     const { T, W: world } = getTrack(def);
     $('rload').classList.add('hidden');
     // 把等待區的車收起來
@@ -539,9 +567,10 @@ export function create(api) {
     }
     const tr = $('rp-tracks');
     tr.innerHTML = '';
-    for (const t of TRACKS.filter((x) => x.mode === R.mode)) {
+    const pool = TRACKS.filter((x) => x.mode === R.mode);
+    for (const t of [{ id: RANDOM, name: RANDOM_NAME, desc: `每場從 ${pool.length} 條賽道裡隨機抽一條` }, ...pool]) {
       const b = document.createElement('button');
-      b.className = 'rp-track' + (R.trackBy[R.mode] === t.id ? ' on' : '');
+      b.className = 'rp-track' + (R.trackBy[R.mode] === t.id ? ' on' : '') + (t.id === RANDOM ? ' rnd' : '');
       b.innerHTML = `<b>${esc(t.name)}</b><span>${esc(t.desc)}</span>`;
       b.onclick = () => setSettings({ track: t.id });
       tr.appendChild(b);
@@ -584,12 +613,15 @@ export function create(api) {
       R.mode = m.mode;
       localStorage.setItem('gp-race-mode', R.mode);
     }
-    if (m.track) {
+    if (m.track === RANDOM) {
+      R.trackBy[R.mode] = RANDOM;
+      localStorage.setItem('gp-race-pick-' + R.mode, RANDOM);
+    } else if (m.track) {
       const t = TRACKS.find((x) => x.id === m.track);
       if (t) {
         R.mode = t.mode;
         R.trackBy[t.mode] = t.id;
-        localStorage.setItem('gp-race-track-' + t.mode, t.id);
+        localStorage.setItem('gp-race-pick-' + t.mode, t.id);
         localStorage.setItem('gp-race-mode', R.mode);
       }
     }
@@ -615,8 +647,13 @@ export function create(api) {
       phase: R.phase === 'loading' ? 'select' : R.phase,
       mode: R.mode,
       track: R.trackBy[R.mode],
+      now: racingPhase() && R.curTrack ? R.curTrack.name : null,
       laps: R.laps,
-      tracks: TRACKS.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
+      tracks: [
+        { id: RANDOM, name: RANDOM_NAME, mode: 'race' },
+        { id: RANDOM, name: RANDOM_NAME, mode: 'parkour' },
+        ...TRACKS.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
+      ],
       taken,
       names,
       canStart: rs.ok && R.phase === 'select',
@@ -1072,11 +1109,34 @@ export function create(api) {
       const light = (c) => `hsl(215, 25%, ${64 + ((c.y - mm.miny) / Math.max(1, mm.maxy - mm.miny)) * 30}%)`;
       q.lineCap = 'round';
       q.lineJoin = 'round';
+      // 捷徑：細一點的黃色虛線
+      const brPath = (pts) => {
+        q.beginPath();
+        pts.forEach((p, k) => {
+          const [x, y] = mmXY(mm, box, p.x, p.z);
+          if (k) q.lineTo(x, y);
+          else q.moveTo(x, y);
+        });
+      };
+      for (const pts of R.world.mapBranches || []) {
+        brPath(pts);
+        q.strokeStyle = 'rgba(10,8,20,0.92)';
+        q.lineWidth = outW * 0.6;
+        q.stroke();
+      }
       for (const c of chunks) {
         pathOf(c);
         q.strokeStyle = 'rgba(10,8,20,0.92)';
         q.lineWidth = outW;
         q.stroke();
+      }
+      for (const pts of R.world.mapBranches || []) {
+        brPath(pts);
+        q.setLineDash([3, 3]);
+        q.strokeStyle = '#ffd23f';
+        q.lineWidth = Math.max(2, inW * 0.55);
+        q.stroke();
+        q.setLineDash([]);
       }
       for (const c of chunks) {
         pathOf(c);
@@ -1683,6 +1743,10 @@ export function create(api) {
     // 階段
     if (R.phase === 'countdown') {
       const n = Math.ceil(3 - (R.phaseT - 0.6));
+      if (R.phaseT < 0.6 && R.cdShown === -1 && R.curTrack) {
+        R.cdShown = 9;
+        showCenter(`<small>${esc(R.curTrack.name)}</small>`, 'small', 600);
+      }
       if (R.phaseT >= 0.6 && n > 0 && n !== R.cdShown) {
         R.cdShown = n;
         showCenter(String(n), '', 700);
@@ -1736,6 +1800,7 @@ export function create(api) {
       if (pp) updateCarVis(pp, c, S, dt);
     }
     updateProjectiles(S, dt);
+    if (R.world.update) R.world.update(dt);
     let vsum = 0;
     for (const c of S.cars) vsum += c.speed;
     updateEngine(S.cars.length ? vsum / S.cars.length : 0);
