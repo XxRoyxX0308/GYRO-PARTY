@@ -1,0 +1,116 @@
+/* 切水果 — 主畫面（只在 #game-root.g-slice 裡生效的部分） */
+.g-slice { background: #1a110b; }
+.g-slice canvas.full { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+.g-slice canvas.fx { pointer-events: none; z-index: 50; }
+.g-slice .slice-hub { margin-top: 10px; font-size: clamp(13px, 1.1vw, 16px); padding: 10px 16px; }
+.g-slice #results { display: flex; align-items: center; justify-content: center; z-index: 40; background: rgba(0, 0, 0, 0.35); }
+.g-slice #results.hidden { display: none; }
+.g-slice .res-btns .btn-ghost { flex: 0 0 auto; width: auto; }
+.g-slice .title .t2 { font-family: var(--font); font-weight: 900; font-style: normal; font-size: 0.7em; }
+
+/* ---------------- HUD ---------------- */
+#hud { pointer-events: none; z-index: 20; }
+.hud-cards {
+  position: absolute; top: 14px; left: 14px; right: 14px;
+  display: flex; justify-content: space-between; gap: 14px;
+}
+.hud-card {
+  --c: #fff;
+  min-width: 15vw;
+  padding: 8px 16px 8px 12px;
+  border-radius: 16px;
+  background: rgba(12, 8, 18, 0.62);
+  border: 2px solid var(--c);
+  display: flex; align-items: center; gap: 12px;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--c) 35%, transparent);
+}
+.hud-card .pn {
+  font-family: var(--display); font-size: 20px;
+  width: 42px; height: 42px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--c); color: #1a0f12;
+}
+.hud-card .nm { font-size: 14px; color: var(--dim); max-width: 9vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-card .sc { font-family: var(--display); font-size: clamp(24px, 2.4vw, 40px); line-height: 1; }
+.hud-card.bump .sc { animation: bump 0.25s ease-out; }
+.hud-card.hurt { animation: shakeX 0.4s; border-color: #888; }
+.hud-card.off { opacity: 0.45; }
+.hud-card .tag { font-size: 11px; color: #ffb3c0; }
+.hud-card .fxs { display: flex; flex-wrap: wrap; gap: 4px; max-width: 8vw; }
+.hud-card .fxs:empty { display: none; }
+.hud-card .fxs span {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 15px; line-height: 1;
+  padding: 3px 6px; border-radius: 9px;
+  background: color-mix(in srgb, var(--ic) 28%, rgba(0, 0, 0, 0.5));
+  border: 1px solid var(--ic);
+  font-weight: 900;
+  color: var(--ic);
+}
+.hud-card .fxs b { font-family: var(--display); font-size: 12px; color: #fff; }
+
+/* 道具通知 */
+.toasts {
+  position: absolute; left: 50%; bottom: 3.5vh; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(80vw, 900px);
+}
+.toast {
+  --tc: #fff;
+  font-size: clamp(15px, 1.35vw, 22px);
+  font-weight: 700;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(12, 8, 18, 0.78);
+  border: 2px solid var(--tc);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tc) 45%, transparent);
+  animation: toastIn 0.35s cubic-bezier(.2, 1.5, .4, 1) both;
+  text-align: center;
+}
+.toast b { color: var(--tc); }
+.toast.out { animation: toastOut 0.4s ease-in both; }
+@keyframes toastIn { from { transform: translateY(20px) scale(0.8); opacity: 0; } }
+@keyframes toastOut { to { transform: translateY(-10px); opacity: 0; } }
+
+.hud-spacer { flex: 0 0 15vw; }
+
+.hud-timer {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  font-family: var(--display);
+  font-size: clamp(36px, 4.4vw, 72px);
+  color: #fff;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.5), 0 0 24px rgba(255, 200, 80, 0.4);
+}
+.hud-timer.warn { color: #ff5470; animation: pulse 0.5s infinite alternate; }
+@keyframes pulse { to { transform: translateX(-50%) scale(1.12); } }
+
+/* ---------------- 中央大字 ---------------- */
+#center-text {
+  pointer-events: none;
+  z-index: 30;
+  display: flex; align-items: center; justify-content: center;
+}
+#center-text .ct {
+  font-family: var(--display);
+  font-size: clamp(60px, 12vw, 200px);
+  font-style: italic;
+  color: #fff;
+  text-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 0 40px rgba(255, 180, 60, 0.7);
+  animation: ctIn 0.8s cubic-bezier(.2, 1.6, .4, 1) both;
+  text-align: center;
+  line-height: 1.05;
+}
+#center-text .ct small { display: block; font-size: 0.28em; font-style: normal; font-family: var(--font); font-weight: 900; }
+#center-text .ct.frenzy {
+  background: linear-gradient(90deg, #ff4d6d, #ffc83d, #46e08a, #3fa9ff, #ff4d6d);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.55)) drop-shadow(0 0 26px rgba(255, 180, 60, 0.55));
+  animation: ctIn 0.8s cubic-bezier(.2, 1.6, .4, 1) both, rainbow 1s linear infinite;
+}
+#center-text .ct.out { animation: ctOut 0.35s ease-in both; }
+@keyframes ctIn { from { transform: scale(2.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes ctOut { to { transform: scale(0.6); opacity: 0; } }
+@keyframes rainbow { to { background-position: 200% 0; } }
+

@@ -1,0 +1,27 @@
+{
+  "name": "gyro-party",
+  "version": "2.0.0",
+  "private": true,
+  "description": "GYRO PARTY 體感派對：手機陀螺儀當控制器的多人派對遊戲合集（切水果、體感賽車…），最多 4 人，QR code 連線",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js --no-open",
+    "vendor": "node -e \"const fs=require('fs');fs.copyFileSync('node_modules/peerjs/dist/peerjs.min.js','public/vendor/peerjs.min.js');fs.copyFileSync('node_modules/qrcode-generator/dist/qrcode.js','public/vendor/qrcode.js');console.log('vendor ok')\" && esbuild node_modules/three/build/three.module.js --bundle --minify --format=esm --legal-comments=inline --outfile=public/vendor/three.module.min.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0"
+  }
+}

@@ -1,0 +1,91 @@
+/* 體感賽車 — 主畫面 */
+.race { position: fixed; inset: 0; background: #0c0a14; }
+.race-gl, .race-hud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.race-hud { pointer-events: none; z-index: 2; }
+
+/* ---------------- 選車階段的側邊面板 ---------------- */
+.race-panel {
+  position: absolute; top: 12px; right: 12px; bottom: 12px;
+  width: clamp(300px, 27vw, 420px);
+  z-index: 5;
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.rp-join .join.compact { margin: 0; }
+.rp-title { display: flex; align-items: center; gap: 12px; }
+.rp-title .ic { font-size: 40px; }
+.rp-title b { display: block; font-size: clamp(20px, 1.7vw, 28px); font-weight: 900; }
+.rp-title small { font-family: var(--display); font-style: italic; color: #3fa9ff; letter-spacing: 0.08em; }
+.rp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--dim); }
+.rp-row .seg button { padding: 6px 10px; }
+.rp-tracks { display: flex; flex-direction: column; gap: 6px; }
+.rp-track {
+  font: inherit; text-align: left; cursor: pointer;
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.rp-track b { font-size: 15px; }
+.rp-track span { font-size: 11.5px; color: var(--dim); }
+.rp-track.on { border-color: #ffc83d; background: rgba(255, 200, 61, 0.14); box-shadow: 0 0 0 1px #ffc83d inset; }
+.rp-players { display: flex; flex-direction: column; gap: 6px; }
+.rp-pl {
+  --c: #fff;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 2px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+}
+.rp-pl.ready { border-style: solid; background: color-mix(in srgb, var(--c) 20%, transparent); }
+.rp-pl.off { opacity: 0.5; }
+.rp-pl i {
+  font-style: normal; font-family: var(--display);
+  width: 34px; height: 34px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--c); color: #1a0f12; flex: 0 0 34px;
+}
+.rp-pl > div { flex: 1; min-width: 0; }
+.rp-pl b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-pl span { font-size: 12px; color: var(--dim); }
+.rp-pl.ready span { color: #9dffb9; }
+.rp-pl button { background: none; border: 0; color: var(--dim); cursor: pointer; font-size: 15px; }
+.rp-empty { font-size: 13px; color: var(--dim); text-align: center; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+.rp-btns { display: flex; gap: 8px; }
+.rp-btns .btn-ghost { font-size: 14px; padding: 10px 8px; }
+.rp-help { font-size: 12px; line-height: 1.65; color: var(--dim); background: rgba(63, 169, 255, 0.08); border: 1px dashed rgba(63, 169, 255, 0.35); border-radius: 12px; padding: 8px 10px; }
+.rp-help b { color: var(--txt); }
+.race-panel .sub-hint { margin-top: 0; }
+
+/* ---------------- 倒數大字 ---------------- */
+.race-center {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.race-center .ct {
+  font-family: var(--display); font-style: italic;
+  font-size: clamp(80px, 16vw, 260px);
+  color: #fff;
+  text-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 0 50px rgba(63, 169, 255, 0.8);
+  animation: rcIn 0.7s cubic-bezier(.2, 1.6, .4, 1) both;
+  text-align: center; line-height: 1;
+}
+.race-center .ct.go { color: #7dff9b; text-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 255, 155, 0.9); }
+.race-center .ct.small { font-size: clamp(40px, 7vw, 110px); color: #ffd23f; }
+.race-center .ct small { display: block; font-size: 0.35em; font-family: var(--font); font-style: normal; }
+.race-center .ct.out { animation: rcOut 0.35s ease-in both; }
+@keyframes rcIn { from { transform: scale(2.6); opacity: 0; } }
+@keyframes rcOut { to { transform: scale(0.6); opacity: 0; } }
+
+/* ---------------- 結果 ---------------- */
+.race-results { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
+.race-results .res-row .sc small { font-size: 0.5em; color: var(--dim); }
+.race-load {
+  position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
+  font-size: 28px; font-weight: 900; background: rgba(12, 10, 20, 0.7);
+}
+.race .hidden { display: none !important; }
