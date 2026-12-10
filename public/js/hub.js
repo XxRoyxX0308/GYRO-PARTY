@@ -296,8 +296,8 @@
   }
 
   function toggleTest() {
-    const t = players.find((p) => p && p.virtual === 'test');
-    if (t) removePlayer(t);
+    const tp = players.find((p) => p && p.virtual === 'test');
+    if (tp) removePlayer(tp);
     else addVirtual('test', t(game && game.id === 'slice' ? 'name.mouse' : 'name.keys'));
   }
 

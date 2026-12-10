@@ -30,4 +30,16 @@ window.GAMES = [
     players: '1–4',
     hold: { zh: '橫拿', en: 'Sideways' },
   },
+  {
+    id: 'move',
+    en: 'MOVING DAY',
+    icon: '📦',
+    color: '#46e08a',
+    color2: '#ffc83d',
+    name: { zh: '搬家大作戰', en: 'Moving Day' },
+    tag: { zh: 'MOVING DAY', en: 'CO-OP' },
+    desc: { zh: '合作遊戲：每人抬木板的一角，保持水平把東西搬上卡車', en: 'Co-op: each player lifts one corner. Keep the board level and get everything onto the truck.' },
+    players: '1–4',
+    hold: { zh: '平放', en: 'Flat' },
+  },
 ];
