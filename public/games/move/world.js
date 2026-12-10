@@ -11,6 +11,7 @@ import { HALF_W } from './levels.js';
 import { BOARD } from './sim.js';
 
 const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /* ------------------------------------------------------------------ */
 /* 小工具                                                               */
@@ -157,10 +158,10 @@ function labelTex(key, text, bg, fg, w = 256, h = 96, font = 'bold 54px "Arial B
 /* 主題                                                                 */
 /* ------------------------------------------------------------------ */
 export const THEMES = {
-  home: { bg: 0x2b211c, fog: [0x2b211c, 18, 46], wall: 0xf1e4cf, base: 0x7a5236, hemi: [0xfff0dc, 0x5a4636, 1.25], sun: [0xffe2b8, 1.6] },
-  stairs: { bg: 0x1d2230, fog: [0x1d2230, 16, 42], wall: 0xc9d3dc, base: 0x5d6873, hemi: [0xe8f0ff, 0x3a3f4a, 1.15], sun: [0xf2f6ff, 1.5] },
-  street: { bg: 0x8fd0ff, fog: [0x9fd6ff, 30, 90], wall: 0xffffff, base: 0xaaaaaa, hemi: [0xcfeaff, 0x6b8a4a, 1.25], sun: [0xfff3d6, 2.0] },
-  truck: { bg: 0x8fd0ff, fog: [0x9fd6ff, 30, 90], wall: 0xf4f6f8, base: 0x8a96a3, hemi: [0xcfeaff, 0x6b8a4a, 1.2], sun: [0xfff3d6, 2.0] },
+  home: { bg: 0x2b211c, fog: [0x2b211c, 18, 46], wall: 0xf1e4cf, cap: 0x6e4a30, out: 0x4a3a30, base: 0x7a5236, hemi: [0xfff0dc, 0x5a4636, 1.25], sun: [0xffe2b8, 1.6] },
+  stairs: { bg: 0x1d2230, fog: [0x1d2230, 16, 42], wall: 0xc9d3dc, cap: 0x4c5560, out: 0x363c48, base: 0x5d6873, hemi: [0xe8f0ff, 0x3a3f4a, 1.15], sun: [0xf2f6ff, 1.5] },
+  street: { bg: 0x8fd0ff, fog: [0x9fd6ff, 30, 90], wall: 0xffffff, cap: 0x999999, base: 0xaaaaaa, hemi: [0xcfeaff, 0x6b8a4a, 1.25], sun: [0xfff3d6, 2.0] },
+  truck: { bg: 0x8fd0ff, fog: [0x9fd6ff, 30, 90], wall: 0xf4f6f8, cap: 0xff6b35, base: 0x8a96a3, hemi: [0xcfeaff, 0x6b8a4a, 1.2], sun: [0xfff3d6, 2.0] },
 };
 
 function floorMat(th) {
@@ -186,6 +187,19 @@ export function buildWorld(lv) {
     (wallMat[th] = wallMat[th] || mat(THEMES[th].wall, { map: noiseTex('wall-' + th, '#ffffff', 0.06, 900), roughness: 0.95 }));
   const baseMat = {};
   const getBase = (th) => (baseMat[th] = baseMat[th] || mat(THEMES[th].base, { roughness: 0.6 }));
+  const capMat = {};
+  const getCap = (th) => (capMat[th] = capMat[th] || mat(THEMES[th].cap, { roughness: 0.7 }));
+  // 牆的外側（隔壁房間）：暗一點，從上面看才分得出哪邊是走道
+  const outMat = {};
+  const getOut = (th) => (outMat[th] = outMat[th] || mat(THEMES[th].out || THEMES[th].wall, { roughness: 0.95 }));
+  // 會擋住鏡頭的東西（牆、樓梯、別層的地板）：擋到時變半透明。每個都用自己的材質才能各自淡出
+  const occ = [];
+  const occlude = (m) => {
+    m.material = m.material.clone();
+    m.userData.alpha = 1;
+    occ.push(m);
+    return m;
+  };
 
   const W = (s, v) => lv.toWorld(s, v);
   // 路徑方向 → three.js 旋轉
@@ -243,7 +257,8 @@ export function buildWorld(lv) {
       uv.push(s * 0.5, 0, s * 0.5, 1);
       if (i < n) {
         const k = i * 2;
-        if (v > 0) idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        // 正面朝走道；flip＝朝外（牆的外側）
+        if (v > 0 !== !!opts.flip) idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
         else idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
     }
@@ -259,6 +274,12 @@ export function buildWorld(lv) {
     root.add(m);
     return m;
   }
+  // 有厚度的牆：內側面＋外側面＋頂邊（從上面看才像一道實心的牆，不是一張紙）
+  function solidWall(s0, s1, side, hw, yBot, yTop, faceMat, topMat, outMat = faceMat, thick = 0.14) {
+    occlude(wall(s0, s1, side * hw, yBot, yTop, faceMat));
+    occlude(wall(s0, s1, side * (hw + thick), yBot, yTop, outMat, { flip: true }));
+    occlude(strip(s0, s1, side > 0 ? hw + thick : -hw, side > 0 ? hw : -hw - thick, yTop, topMat, { step: 0.25 }));
+  }
   // 放一個物件在路徑座標 (s, v)，朝向路徑方向
   function place(obj, s, v, yOff = 0, yaw = 0, isDecor = false) {
     const p = W(s, v);
@@ -271,6 +292,8 @@ export function buildWorld(lv) {
 
   /* ---- 地板、樓梯、牆 ---- */
   const EXT0 = -7, EXT1 = 3; // 起點前、終點後多畫一點
+  const RAMP_W = 1.3; // 卡車坡道半寬
+  const truckShell = mat(0xf4f6f8, { roughness: 0.6 });
   const indoor = (th) => th === 'home' || th === 'stairs' || th === 'truck';
   lv.pieces.forEach((P, pi) => {
     const s0 = pi === 0 ? EXT0 : P.s0;
@@ -288,6 +311,7 @@ export function buildWorld(lv) {
         const st = box(run + 0.02, depthH, hw * 2, getMat(P.th));
         place(st, mid, 0, top - lv.gStep(mid) - depthH / 2);
         st.castShadow = false;
+        occlude(st);
         // 階梯前緣的止滑條
         const nose = box(0.05, 0.012, hw * 2 - 0.1, mat(0xf2c230, { roughness: 0.6 }));
         place(nose, P.rise > 0 ? sa + 0.03 : sb - 0.03, 0, top - lv.gStep(P.rise > 0 ? sa + 0.03 : sb - 0.03) + 0.006);
@@ -299,8 +323,9 @@ export function buildWorld(lv) {
     } else {
       let floorW = hw;
       if (P.th === 'street') floorW = 2.0;
-      if (isRamp) floorW = 1.05;
-      strip(s0, s1, floorW, -floorW, (s) => lv.gStep(s), getMat(P.th), { uScale: 0.5, vScale: 0.5 });
+      if (isRamp) floorW = RAMP_W;
+      const fl = strip(s0, s1, floorW, -floorW, (s) => lv.gStep(s), getMat(P.th), { uScale: 0.5, vScale: 0.5 });
+      if (indoor(P.th)) occlude(fl);
       // 轉彎內側補一塊
       if (Math.abs(P.turn) > 0.01) {
         const rho = 1 / Math.abs(P.kappa);
@@ -315,20 +340,22 @@ export function buildWorld(lv) {
         }
       }
     }
-    // 牆
+    // 牆（卡車：外側是車身的鐵皮，頂邊是橘色的飾條）
     if (indoor(P.th) && !isRamp) {
-      const top = P.th === 'truck' ? 2.3 : 2.6;
+      const truck = P.th === 'truck';
+      const top = truck ? 2.3 : 2.6;
       const wm = getWall(P.th);
       for (const side of [1, -1]) {
-        wall(s0, s1, side * hw, (s) => lv.gLin(s) - 0.6, (s) => lv.gLin(s) + top, wm);
+        const yBot = truck ? () => P.y0 - 0.9 : (s) => lv.gLin(s) - 0.6;
+        solidWall(s0, s1, side, hw, yBot, (s) => lv.gLin(s) + top, wm, getCap(P.th), truck ? truckShell : getOut(P.th), truck ? 0.12 : 0.14);
         // 踢腳板
         wall(s0, s1, side * (hw - 0.02), (s) => lv.gStep(s), (s) => lv.gStep(s) + 0.1, getBase(P.th));
       }
     }
-    // 卡車的坡道：兩側護欄
+    // 卡車的坡道：兩側護欄（要比工人站的地方寬，不然會穿過他們的腳）
     if (isRamp) {
       for (const side of [1, -1]) {
-        strip(P.s0, P.s1, side * 1.05 + (side > 0 ? 0.06 : 0), side * 1.05 - (side > 0 ? 0 : 0.06), (s) => lv.gLin(s) + 0.08, mat(0x5e6973, { metalness: 0.5, roughness: 0.4 }));
+        strip(P.s0, P.s1, side * RAMP_W + (side > 0 ? 0.06 : 0), side * RAMP_W - (side > 0 ? 0 : 0.06), (s) => lv.gLin(s) + 0.08, mat(0x5e6973, { metalness: 0.5, roughness: 0.4 }));
       }
     }
   });
@@ -348,18 +375,26 @@ export function buildWorld(lv) {
     for (let s = s0; s < sb; s += 3) {
       strip(s, Math.min(sb, s + 1.5), -5.4, -5.55, (x) => lv.gStep(x) - 0.13, mat(0xfff2a8, { roughness: 0.6 }), { step: 0.5 });
     }
-    // 房子、樹、路燈
+    // 房子、樹、路燈：路線會轉彎，用路徑座標放的東西可能剛好落在轉彎後的路上 → 離路線太近就不放
+    const pathPts = [];
+    for (let s = EXT0; s <= lv.total + EXT1; s += 0.5) pathPts.push(W(s, 0));
+    const clearOfPath = (s, v, r) => {
+      const p = W(s, v);
+      return pathPts.every((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 >= r * r);
+    };
     const houseCols = [0xf6c58f, 0xa9d6e5, 0xf4a6a6, 0xc8e6a0, 0xe8d3ff, 0xfff1b8];
     for (let s = s0 + 2; s < sb; s += 5 + rng() * 3) {
       const tree = new THREE.Group();
       const trunk = cyl(0.08, 0.11, 1.4, mat(0x7a5230));
       trunk.position.y = 0.7;
       tree.add(trunk);
-      const leaf = sphere(0.75 + rng() * 0.3, mat(0x3f9a45, { roughness: 0.9 }), 10);
+      const leafR = 0.75 + rng() * 0.3;
+      const leaf = sphere(leafR, mat(0x3f9a45, { roughness: 0.9 }), 10);
       leaf.position.y = 1.9;
-      tree.add(leaf);
-      place(tree, s, 3.2 + rng() * 1.2, -0.02);
-      if (rng() < 0.6) {
+      tree.add(occlude(leaf));
+      const tv = 3.2 + rng() * 1.2;
+      if (clearOfPath(s, tv, 2.1 + leafR)) place(tree, s, tv, -0.02);
+      if (rng() < 0.6 && clearOfPath(s + 2, -2.35, 2.2)) {
         const lamp = new THREE.Group();
         const pole = cyl(0.05, 0.06, 3.4, mat(0x3c4650, { metalness: 0.4 }));
         pole.position.y = 1.7;
@@ -382,11 +417,13 @@ export function buildWorld(lv) {
       roof.castShadow = true;
       h.add(roof);
       for (let k = 0; k < 2; k++) {
-        const win = box(0.9, 0.9, 0.05, mat(0xbfe6ff, { emissive: 0x335577, emissiveIntensity: 0.25 }), -w / 4 + (k * w) / 2, hh * 0.6, -d / 2 - 0.02);
+        // 窗戶、門朝向馬路
+        const win = box(0.9, 0.9, 0.05, mat(0xbfe6ff, { emissive: 0x335577, emissiveIntensity: 0.25 }), -w / 4 + (k * w) / 2, hh * 0.6, d / 2 + 0.02);
         h.add(win);
       }
-      h.add(box(0.9, 1.7, 0.05, mat(0x8a5a3a), 0, 0.85, -d / 2 - 0.02));
-      place(h, s, 9 + d / 2 + rng() * 1.5, -0.05);
+      h.add(box(0.9, 1.7, 0.05, mat(0x8a5a3a), 0, 0.85, d / 2 + 0.02));
+      const hv = 9 + d / 2 + rng() * 1.5;
+      if (clearOfPath(s, hv, 2.4 + Math.hypot(w, d) / 2)) place(h, s, hv, -0.05);
     }
     // 對面的房子
     for (let s = s0 + 4; s < sb; s += 9) {
@@ -394,7 +431,8 @@ export function buildWorld(lv) {
       const w = 5 + rng() * 2, hh = 4 + rng() * 3;
       h.add(box(w, hh + 3, 4, mat(houseCols[(rng() * houseCols.length) | 0])));
       h.children[0].position.y = (hh - 3) / 2;
-      place(h, s, -11.5 - rng(), -0.14);
+      const hv = -11.5 - rng();
+      if (clearOfPath(s, hv, 2.4 + Math.hypot(w, 4) / 2)) place(h, s, hv, -0.14);
     }
     // 大草地（避免看到虛空）
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat(0x5aa646, { roughness: 1 }));
@@ -469,7 +507,7 @@ export function buildWorld(lv) {
             lf.rotation.z = (rng() - 0.5) * 0.8;
             pl.add(lf);
           }
-          place(pl, s, side * (hw - 0.25), 0, 0, true);
+          place(pl, s, side * (hw - 0.2), 0, 0, true);
         }
       } else if (P.th === 'stairs') {
         if (roll < 0.35) {
@@ -509,13 +547,8 @@ export function buildWorld(lv) {
     if (P.th !== 'truck' || P.rise !== 0) return;
     const hw = HALF_W.truck;
     const y = P.y0;
-    const shell = mat(0xf4f6f8, { roughness: 0.6 });
-    // 車頂邊框（不加車頂，鏡頭才看得到）
+    // 車身的牆、橘色頂邊在上面的牆壁那段畫好了（不加車頂，鏡頭才看得到）
     const s1 = P.s1 + EXT1;
-    for (const side of [1, -1]) {
-      strip(P.s0, s1, side * (hw + 0.12), side * hw, () => y + 2.3, mat(0xff6b35), { step: 0.5 });
-      wall(P.s0, s1, side * (hw + 0.12), () => y - 0.9, () => y + 2.3, shell);
-    }
     // 車頭
     const cab = new THREE.Group();
     cab.add(box(1.8, 1.9, hw * 2 + 0.3, mat(0xff6b35, { roughness: 0.5 }), 0.9, 0.35, 0));
@@ -589,14 +622,14 @@ export function buildWorld(lv) {
       const y = f.clear;
       const top = f.skin === 'truck' ? 2.3 : 2.6;
       const fm = f.skin === 'truck' ? mat(0x9aa4ad, { metalness: 0.5, roughness: 0.4 }) : mat(0xffffff, { roughness: 0.5 });
-      const opening = f.skin === 'truck' ? hw - 0.05 : Math.min(1.32, hw - 0.12);
+      const opening = f.skin === 'truck' ? hw - 0.02 : Math.min(1.32, hw - 0.12);
       grp.add(box(0.2, 0.12, opening * 2 + 0.2, fm, 0, y + 0.06, 0));
       grp.add(box(0.21, 0.04, opening * 2, hazard, 0, y + 0.02, 0));
       for (const z of [opening + 0.05, -opening - 0.05]) grp.add(box(0.2, y, 0.1, fm, 0, y / 2, z));
       if (f.skin !== 'truck') {
         for (const side of [1, -1]) {
           const ww = hw - opening - 0.1;
-          if (ww > 0.02) grp.add(box(0.16, y, ww, getWall(P.th), 0, y / 2, side * (opening + 0.1 + ww / 2)));
+          if (ww > 0.02) grp.add(occlude(box(0.16, y, ww, getWall(P.th), 0, y / 2, side * (opening + 0.1 + ww / 2))));
         }
       }
     } else if (f.k === 'rail') {
@@ -612,17 +645,35 @@ export function buildWorld(lv) {
         grp.add(light);
         anims.push((t) => (light.material.emissiveIntensity = Math.sin(t * 6) > 0 ? 1.4 : 0.2));
       } else {
-        // 玩具堆
+        // 玩具箱＋疊起來的積木＋泰迪熊（寬度控制在 ±0.42，旁邊的工人走得過去）
         const cols = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0x6a4c93];
-        const n = 14;
-        for (let k = 0; k < n; k++) {
-          const sz = 0.16 + rng() * 0.14;
-          const row = Math.min(4, Math.floor(k / 4));
-          const bx = box(sz, sz, sz, mat(cols[k % cols.length], { roughness: 0.5 }), (rng() - 0.5) * f.len, Math.min(f.h - sz / 2, row * 0.24 + sz / 2), (rng() - 0.5) * 0.7);
-          bx.rotation.y = rng() * TAU;
-          grp.add(bx);
-        }
-        // 泰迪熊在最上面
+        const chestH = 0.5;
+        grp.add(box(f.len, chestH, 0.8, mat(0x2f80c9, { roughness: 0.6 }), 0, chestH / 2, 0));
+        grp.add(box(f.len + 0.02, 0.06, 0.82, mat(0xffca3a, { roughness: 0.5 }), 0, chestH - 0.05, 0));
+        grp.add(box(f.len + 0.02, 0.06, 0.82, mat(0xffca3a, { roughness: 0.5 }), 0, 0.08, 0));
+        const star = new THREE.Mesh(new THREE.CircleGeometry(0.11, 5), mat(0xffffff, { roughness: 0.5 }));
+        star.position.set(-f.len / 2 - 0.012, chestH / 2, 0);
+        star.rotation.y = -Math.PI / 2;
+        grp.add(star);
+        // 掀開的蓋子
+        const lid = box(0.04, 0.42, 0.8, mat(0x2f80c9, { roughness: 0.6 }), f.len / 2 + 0.02, chestH + 0.19, 0);
+        lid.rotation.z = -0.25;
+        grp.add(lid);
+        // 積木：下排 3 個、上排 2 個
+        const rows = [
+          [0.25, [-0.26, 0, 0.26]],
+          [0.22, [-0.13, 0.13]],
+        ];
+        let yb = chestH;
+        rows.forEach(([sz, zs], ri) => {
+          zs.forEach((z, k) => {
+            const bk = box(sz, sz, sz, mat(cols[(ri * 3 + k) % cols.length], { roughness: 0.45 }), (rng() - 0.5) * 0.08, yb + sz / 2, z);
+            bk.rotation.y = (rng() - 0.5) * 0.5;
+            grp.add(bk);
+          });
+          yb += sz;
+        });
+        // 泰迪熊坐在最上面，頭頂剛好是障礙的高度
         const bear = new THREE.Group();
         const fur = mat(0xb07a46, { roughness: 1 });
         const body = sphere(0.12, fur, 12);
@@ -631,12 +682,21 @@ export function buildWorld(lv) {
         const head = sphere(0.09, fur, 12);
         head.position.y = 0.19;
         bear.add(head);
+        const muzzle = sphere(0.04, mat(0xe8c49a, { roughness: 1 }), 8);
+        muzzle.position.set(-0.075, 0.17, 0);
+        bear.add(muzzle);
         for (const z of [-0.06, 0.06]) {
           const ear = sphere(0.035, fur, 8);
           ear.position.set(0, 0.27, z);
           bear.add(ear);
+          const eye = sphere(0.012, mat(0x1b1b22), 6);
+          eye.position.set(-0.075, 0.215, z * 0.55);
+          bear.add(eye);
         }
-        bear.position.y = f.h - 0.28;
+        const bsc = clamp((f.h - yb) / 0.45, 0.3, 1);
+        bear.scale.setScalar(bsc);
+        bear.position.y = yb + 0.144 * bsc;
+        bear.rotation.y = 0.3;
         grp.add(bear);
       }
     } else if (f.k === 'vac') {
@@ -743,20 +803,53 @@ export function buildWorld(lv) {
       const hw = HALF_W[P.th];
       const s = P.s1 + EXT1;
       const end = new THREE.Group();
-      end.add(box(0.15, 3.4, hw * 2 + 0.1, getWall(P.th), 0, 1.1, 0));
+      end.add(occlude(box(0.15, 3.4, hw * 2 + 0.1, getWall(P.th), 0, 1.1, 0)));
       // 出口的門：外面亮亮的
       end.add(box(0.16, 2.1, 1.1, mat(0xfff4d6, { emissive: 0xfff0c0, emissiveIntensity: 0.9 }), -0.01, 1.05, 0));
       place(end, s, 0, 0);
     }
   }
 
-  function update(t, dt, sim, cam) {
+  /* ---- 擋住鏡頭的牆：從鏡頭往木板、工人拉線，打到的變半透明 ---- */
+  const ray = new THREE.Raycaster();
+  const rayDir = new THREE.Vector3();
+  function updateOcclusion(cam, targets, dt) {
+    for (const o of occ) o.userData.hit = false;
+    for (const tp of targets) {
+      rayDir.subVectors(tp, cam);
+      const dist = rayDir.length();
+      if (dist < 0.5) continue;
+      ray.set(cam, rayDir.divideScalar(dist));
+      ray.far = dist - 0.3;
+      for (const h of ray.intersectObjects(occ, false)) h.object.userData.hit = true;
+    }
+    const k = Math.min(1, dt * 7);
+    for (const o of occ) {
+      const want = o.userData.hit ? 0.16 : 1;
+      const a0 = o.userData.alpha;
+      if (a0 === want) continue;
+      let a = a0 + (want - a0) * k;
+      if (Math.abs(a - want) < 0.01) a = want;
+      o.userData.alpha = a;
+      const m = o.material;
+      const fade = a < 1;
+      if (m.transparent !== fade) {
+        m.transparent = fade;
+        m.depthWrite = !fade;
+        m.needsUpdate = true;
+      }
+      m.opacity = a;
+    }
+  }
+
+  function update(t, dt, sim, cam, targets) {
     for (const a of anims) a(t, dt, sim);
     if (cam) {
       for (const o of decor) {
         const dx = o.position.x - cam.x, dz = o.position.z - cam.z;
         o.visible = dx * dx + dz * dz > 3.2 * 3.2 || Math.abs(o.position.y - cam.y) > 4;
       }
+      if (targets) updateOcclusion(cam, targets, dt);
     }
     if (!sim) return;
     for (const info of featObjs) {
@@ -820,83 +913,258 @@ export function buildBoard() {
 
 /* ------------------------------------------------------------------ */
 /* 搬家工人                                                             */
+/*   關節式的人：骨盆朝走路方向，上半身會轉向抓的地方；                      */
+/*   手、腳都用兩節的 IK（手肘、膝蓋會彎），手托在木板底下不會插進板子裡        */
 /* ------------------------------------------------------------------ */
 const UP = new THREE.Vector3(0, 1, 0);
+const LEG1 = 0.4, LEG2 = 0.4, ANKLE = 0.07; // 大腿、小腿、腳踝離地
+const ARM1 = 0.3, ARM2 = 0.33; // 上臂、前臂（到手套中心）
+const HIP_Y = 0.86; // 站直時骨盆的高度
+export const MOVER_H = 1.76; // 帽子頂端的高度
+
+function capsule(r, len, m, seg = 12) {
+  const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, seg), m);
+  c.castShadow = true;
+  return c;
+}
+// 兩節的 IK：根 a、目標 t、兩段長、關節要往 pole 的方向彎 → 關節位置寫進 out
+const _ikD = new THREE.Vector3(), _ikN = new THREE.Vector3();
+function solveIK(a, t, l1, l2, pole, out) {
+  const dir = _ikD.subVectors(t, a);
+  let d = dir.length();
+  if (d < 1e-5) {
+    dir.set(0, -1, 0);
+    d = 1e-5;
+  } else dir.divideScalar(d);
+  // 搆不到就把手臂伸直（稍微拉長一點），手才會一直抓著
+  const k = Math.max(1, d / ((l1 + l2) * 0.999));
+  const L1 = l1 * k, L2 = l2 * k;
+  const dd = Math.max(d, Math.abs(L1 - L2) + 1e-3);
+  const cosA = clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1);
+  const n = _ikN.copy(pole).addScaledVector(dir, -pole.dot(dir));
+  if (n.lengthSq() < 1e-8) n.set(0, 0, 1);
+  n.normalize();
+  return out.copy(a).addScaledVector(dir, L1 * cosA).addScaledVector(n, L1 * Math.sqrt(1 - cosA * cosA));
+}
+// 把一節手腳（Y 軸方向的膠囊）擺在 a、b 兩點之間
+const _lv = new THREE.Vector3();
+function setLimb(mesh, a, b, len) {
+  _lv.subVectors(b, a);
+  const d = Math.max(1e-4, _lv.length());
+  mesh.position.copy(a).addScaledVector(_lv, 0.5);
+  mesh.quaternion.setFromUnitVectors(UP, _lv.divideScalar(d));
+  mesh.scale.y = d / len;
+}
+
 export function buildMover(hex) {
   const col = new THREE.Color(hex);
-  const dark = col.clone().multiplyScalar(0.6);
+  const M = {
+    shirt: mat(col, { roughness: 0.6 }),
+    cap: mat(col.clone().multiplyScalar(0.62), { roughness: 0.5 }),
+    denim: mat(0x3a5a86, { roughness: 0.85 }),
+    skin: mat(0xf3c7a0, { roughness: 0.65 }),
+    glove: mat(0xf2cf63, { roughness: 0.85 }),
+    boot: mat(0x6b4329, { roughness: 0.7 }),
+    sole: mat(0x2a2320, { roughness: 0.9 }),
+    eye: mat(0x1b1b22, { roughness: 0.25 }),
+    white: mat(0xffffff, { roughness: 0.3 }),
+    cheek: mat(0xf2a08f, { roughness: 0.8 }),
+    metal: mat(0xe8c15a, { roughness: 0.35, metalness: 0.6 }),
+  };
   const g = new THREE.Group();
-  const body = new THREE.Group();
-  g.add(body);
-  const shirt = mat(col, { roughness: 0.6 });
-  const pants = mat(0x2d3142, { roughness: 0.8 });
-  const skin = mat(0xf1c27d, { roughness: 0.7 });
-  const torso = cyl(0.17, 0.19, 0.5, shirt, 14);
-  torso.position.y = 1.08;
-  body.add(torso);
-  const belly = sphere(0.19, shirt, 14);
-  belly.scale.y = 0.5;
-  belly.position.y = 0.84;
-  body.add(belly);
-  const shoulders = sphere(0.17, shirt, 14);
-  shoulders.scale.y = 0.55;
-  shoulders.position.y = 1.32;
-  body.add(shoulders);
-  const head = sphere(0.14, skin, 16);
-  head.position.y = 1.53;
-  body.add(head);
-  for (const z of [-0.05, 0.05]) {
-    const eye = sphere(0.018, mat(0x111111), 6);
-    eye.position.set(0.12, 1.56, z);
-    body.add(eye);
+  const hips = new THREE.Group();
+  g.add(hips);
+  // 骨盆（吊帶褲）
+  const pelvis = sphere(0.16, M.denim, 16);
+  pelvis.scale.set(0.92, 0.75, 1.12);
+  hips.add(pelvis);
+  // 上半身：先轉（Y）再彎腰（Z）
+  const spine = new THREE.Group();
+  spine.rotation.order = 'YZX';
+  spine.position.y = 0.04;
+  hips.add(spine);
+  const chest = capsule(0.16, 0.22, M.shirt, 16);
+  chest.position.y = 0.26;
+  chest.scale.set(0.86, 1, 1.1);
+  spine.add(chest);
+  const waist = capsule(0.165, 0.05, M.denim, 16);
+  waist.position.y = 0.07;
+  waist.scale.set(0.92, 1, 1.12);
+  spine.add(waist);
+  // 胸前的吊帶褲口袋、扣子
+  const bib = box(0.04, 0.2, 0.2, M.denim, 0.122, 0.2, 0);
+  spine.add(bib);
+  for (const z of [-0.075, 0.075]) {
+    const bt = sphere(0.018, M.metal, 8);
+    bt.position.set(0.142, 0.285, z);
+    spine.add(bt);
   }
-  const cap = sphere(0.145, mat(dark, { roughness: 0.6 }), 16);
-  cap.scale.y = 0.6;
-  cap.position.y = 1.6;
-  body.add(cap);
-  const brim = box(0.14, 0.02, 0.2, mat(dark), 0.12, 1.6, 0);
-  body.add(brim);
-  // 腳
-  const legs = [];
-  for (const z of [-0.08, 0.08]) {
-    const hip = new THREE.Group();
-    hip.position.set(0, 0.78, z);
-    const leg = cyl(0.065, 0.06, 0.74, pants, 10);
-    leg.position.y = -0.37;
-    hip.add(leg);
-    const shoe = box(0.2, 0.07, 0.1, mat(0x222222), 0.04, -0.75, 0);
-    hip.add(shoe);
-    g.add(hip);
-    legs.push(hip);
+  // 肩膀
+  const shoulder = [];
+  for (const z of [0.19, -0.19]) {
+    const a = new THREE.Object3D();
+    a.position.set(0, 0.4, z);
+    spine.add(a);
+    shoulder.push(a);
+    const pad = sphere(0.075, M.shirt, 12);
+    pad.position.copy(a.position);
+    spine.add(pad);
   }
-  // 手（每次更新時拉到抓的位置）
-  const arms = [];
-  for (let i = 0; i < 2; i++) {
-    const arm = cyl(0.05, 0.045, 1, shirt, 8);
-    const hand = sphere(0.055, skin, 8);
-    g.add(arm);
-    g.add(hand);
-    arms.push({ arm, hand });
+  // 脖子、頭
+  const neck = cyl(0.05, 0.056, 0.12, M.skin, 10);
+  neck.position.y = 0.56;
+  spine.add(neck);
+  const headG = new THREE.Group();
+  headG.position.y = 0.7;
+  spine.add(headG);
+  headG.add(sphere(0.135, M.skin, 20));
+  for (const z of [-1, 1]) {
+    const ear = sphere(0.034, M.skin, 8);
+    ear.scale.set(0.6, 1, 0.5);
+    ear.position.set(-0.005, -0.005, z * 0.132);
+    headG.add(ear);
+    const eye = sphere(0.02, M.eye, 10);
+    eye.scale.set(0.6, 1.25, 1);
+    eye.position.set(0.118, 0.028, z * 0.048);
+    headG.add(eye);
+    const hl = sphere(0.0065, M.white, 6);
+    hl.position.set(0.13, 0.038, z * 0.045);
+    headG.add(hl);
+    const ck = sphere(0.026, M.cheek, 8);
+    ck.scale.set(0.35, 0.65, 1);
+    ck.position.set(0.112, -0.03, z * 0.082);
+    headG.add(ck);
   }
-  const tmp = new THREE.Vector3(), sh = new THREE.Vector3();
+  const nose = sphere(0.028, M.skin, 10);
+  nose.position.set(0.134, -0.012, 0);
+  headG.add(nose);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0065, 6, 14, Math.PI), M.eye);
+  smile.position.set(0.127, -0.048, 0);
+  smile.rotation.set(0, Math.PI / 2, Math.PI);
+  headG.add(smile);
+  // 鴨舌帽
+  const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.143, 20, 10, 0, TAU, 0, Math.PI / 2), M.cap);
+  capTop.position.y = 0.012;
+  capTop.castShadow = true;
+  headG.add(capTop);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.016, 20, 1, false, 0, Math.PI), M.cap);
+  brim.position.set(0.06, 0.02, 0);
+  brim.rotation.z = -0.12;
+  brim.castShadow = true;
+  headG.add(brim);
+  const knob = sphere(0.02, M.cap, 8);
+  knob.position.y = 0.155;
+  headG.add(knob);
+  const top = new THREE.Object3D(); // 名牌放在這上面
+  top.position.y = 0.42;
+  headG.add(top);
+
+  // 腳：大腿、小腿、靴子（在 g 的座標裡每格重新擺）
+  const legs = [0, 1].map(() => {
+    const thigh = capsule(0.072, LEG1, M.denim);
+    const shin = capsule(0.062, LEG2, M.denim);
+    const boot = new THREE.Group();
+    const b = capsule(0.062, 0.11, M.boot);
+    b.rotation.z = Math.PI / 2;
+    b.scale.set(1, 1, 1.05);
+    b.position.set(0.0, 0.0, 0);
+    boot.add(b);
+    const sole = box(0.25, 0.025, 0.125, M.sole, 0, -0.045, 0);
+    boot.add(sole);
+    boot.scale.y = 0.8;
+    g.add(thigh, shin, boot);
+    return { thigh, shin, boot };
+  });
+  // 手：上臂（袖子）、前臂、手套
+  const arms = [0, 1].map(() => {
+    const upper = capsule(0.056, ARM1, M.shirt);
+    const fore = capsule(0.046, ARM2 - 0.06, M.skin);
+    const hand = new THREE.Group();
+    const mitt = sphere(0.056, M.glove, 12);
+    mitt.scale.set(1.2, 0.66, 1);
+    hand.add(mitt);
+    const thumb = sphere(0.024, M.glove, 8);
+    thumb.position.set(0.0, 0.02, 0.05);
+    hand.add(thumb);
+    hand.traverse((o) => (o.castShadow = true));
+    g.add(upper, fore, hand);
+    return { upper, fore, hand, thumb };
+  });
+
+  const V = () => new THREE.Vector3();
+  const sh = [V(), V()], elbow = V(), wrist = V(), pole = V(), hipJ = V(), ankle = V(), knee = V(), mid = V();
+  let sCrouch = 0, sDuck = 0, sTwist = 0, first = true;
+
   return {
     obj: g,
-    // hands：兩隻手在 g 的本地座標；walkPh：走路相位；crouch：蹲低多少
-    pose(hands, walkPh, walking, crouch) {
-      body.position.y = -crouch;
-      legs[0].rotation.z = walking ? Math.sin(walkPh) * 0.55 : 0;
-      legs[1].rotation.z = walking ? -Math.sin(walkPh) * 0.55 : 0;
-      legs.forEach((l) => (l.position.y = 0.78 - crouch * 0.6));
-      for (let i = 0; i < 2; i++) {
-        const side = i ? -1 : 1;
-        sh.set(0.02, 1.3 - crouch, side * 0.2);
-        tmp.copy(hands[i]).sub(sh);
-        const len = Math.max(0.05, tmp.length());
-        const { arm, hand } = arms[i];
-        arm.position.copy(sh).addScaledVector(tmp, 0.5);
-        arm.scale.set(1, len, 1);
-        arm.quaternion.setFromUnitVectors(UP, tmp.normalize());
-        hand.position.copy(hands[i]);
+    top,
+    /*
+     * o.hands   兩隻手要抓的位置（g 的本地座標）
+     * o.ground  (dx) => 往前 dx 那裡的地面高度（g 的本地座標）
+     * o.ph      走路相位；o.walk 走路的幅度 0~1
+     * o.duck    頭要壓低多少（公尺，過低的橫樑）
+     * o.dt      這格的時間
+     */
+    pose(o) {
+      const dt = first ? 1 : Math.min(0.1, o.dt);
+      first = false;
+      const { hands, walk, ph } = o;
+      // 腳步
+      const fx = [Math.sin(ph) * 0.19 * walk, -Math.sin(ph) * 0.19 * walk];
+      const lift = [Math.max(0, Math.cos(ph)) * 0.1 * walk, Math.max(0, -Math.cos(ph)) * 0.1 * walk];
+      const gy = [o.ground(fx[0] + 0.03), o.ground(fx[1] + 0.03)];
+      // 手太低 → 蹲下；頭頂有東西 → 先彎膝蓋，不夠再彎腰
+      const handLow = Math.min(hands[0].y, hands[1].y);
+      sCrouch += (clamp(0.9 - handLow, 0, 0.45) - sCrouch) * Math.min(1, dt * 10);
+      sDuck += ((o.duck || 0) - sDuck) * Math.min(1, dt * 8);
+      const legDuck = Math.min(sDuck, 0.3);
+      const bend = Math.acos(clamp(1 - (sDuck - legDuck) / 0.75, Math.cos(1.0), 1));
+      const drop = Math.max(sCrouch, legDuck);
+      const gMin = Math.min(gy[0], gy[1]);
+      const bob = walk * 0.03 * (1 - Math.abs(Math.cos(ph)));
+      let hy = (gy[0] + gy[1]) / 2 + HIP_Y - drop - bob;
+      hy = Math.min(hy, gMin + ANKLE + 0.05 + (LEG1 + LEG2) * 0.985);
+      const lean = bend + sCrouch * 0.45 + walk * 0.06;
+      hips.position.set(-Math.sin(lean) * 0.1, hy, 0);
+      hips.rotation.set(0, Math.sin(ph) * 0.12 * walk, 0);
+      // 上半身轉向兩隻手中間（在身後的話就不轉：像抬擔架）
+      mid.addVectors(hands[0], hands[1]).multiplyScalar(0.5);
+      const tw = mid.x > -0.12 ? clamp(Math.atan2(-mid.z, Math.max(0.1, mid.x)), -1.15, 1.15) : 0;
+      sTwist += (tw - sTwist) * Math.min(1, dt * 6);
+      spine.rotation.set(0, sTwist - hips.rotation.y, -lean);
+      headG.rotation.set(0, -sTwist * 0.45, lean * 0.55);
+      hips.updateMatrix();
+      spine.updateMatrix();
+      for (let k = 0; k < 2; k++) sh[k].copy(shoulder[k].position).applyMatrix4(spine.matrix).applyMatrix4(hips.matrix);
+      // 哪隻手抓哪裡：總距離短的那種配法
+      const swap = sh[0].distanceToSquared(hands[0]) + sh[1].distanceToSquared(hands[1]) > sh[0].distanceToSquared(hands[1]) + sh[1].distanceToSquared(hands[0]);
+      for (let k = 0; k < 2; k++) {
+        const side = k ? -1 : 1;
+        const H = hands[swap ? 1 - k : k];
+        const A = arms[k];
+        // 手肘往外、往下彎
+        pole.set(-0.7, -1, side * 0.5).transformDirection(spine.matrix).transformDirection(hips.matrix);
+        solveIK(sh[k], H, ARM1, ARM2, pole, elbow);
+        wrist.subVectors(H, elbow).normalize().multiplyScalar(-0.06).add(H);
+        setLimb(A.upper, sh[k], elbow, ARM1);
+        setLimb(A.fore, elbow, wrist, ARM2 - 0.06);
+        // 手套平平的托在板子底下，朝前臂的方向
+        A.hand.position.copy(H);
+        A.hand.rotation.set(0, Math.atan2(-(H.z - elbow.z), H.x - elbow.x), 0);
+        A.thumb.position.z = -0.05 * side;
+      }
+      // 腳：膝蓋往前彎
+      for (let k = 0; k < 2; k++) {
+        const side = k ? -1 : 1;
+        const Lg = legs[k];
+        hipJ.set(0, -0.05, side * 0.095).applyMatrix4(hips.matrix);
+        ankle.set(fx[k], gy[k] + lift[k] + ANKLE, side * 0.11);
+        pole.set(1, 0, side * 0.2).transformDirection(hips.matrix);
+        solveIK(hipJ, ankle, LEG1, LEG2, pole, knee);
+        setLimb(Lg.thigh, hipJ, knee, LEG1);
+        setLimb(Lg.shin, knee, ankle, LEG2);
+        Lg.boot.position.set(fx[k] + 0.04, gy[k] + lift[k] + 0.05, side * 0.11);
+        Lg.boot.rotation.set(0, hips.rotation.y * 0.5, lift[k] * 2.2);
       }
     },
   };
@@ -911,17 +1179,20 @@ export function buildCargo(k) {
   g.add(inner);
   const parts = { obj: g, inner };
   if (k === 'box' || k === 'heavy') {
-    const s = k === 'heavy' ? 0.36 : 0.34, h = k === 'heavy' ? 0.3 : 0.26;
+    // 邊長 ≈ 碰撞直徑 / √2：箱子怎麼轉都不會插進旁邊的貨物
+    const s = k === 'heavy' ? 0.29 : 0.28, h = k === 'heavy' ? 0.3 : 0.26;
     const cb = mat(k === 'heavy' ? 0xa97142 : 0xc89a5e, { roughness: 0.9 });
     inner.add(box(s, h, s, cb, 0, h / 2, 0));
     inner.add(box(s + 0.004, 0.006, 0.07, mat(0xd9c9a0, { roughness: 0.4 }), 0, h + 0.001, 0));
     const lab = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.2, 0.1),
+      new THREE.PlaneGeometry(0.18, 0.09),
       mat(0xffffff, { map: labelTex(k, k === 'heavy' ? 'BOOKS' : '↑ ↑', k === 'heavy' ? '#fff3d6' : '#f4e4c1', '#7a3e12', 128, 64, 'bold 34px Arial') })
     );
     lab.position.set(s / 2 + 0.002, h / 2, 0);
     lab.rotation.y = Math.PI / 2;
     inner.add(lab);
+    // 上蓋的折線
+    for (const x of [-s / 4, s / 4]) inner.add(box(0.004, 0.003, s - 0.01, mat(0x9c7444, { roughness: 1 }), x, h + 0.0015, 0));
   } else if (k === 'ball') {
     const b = sphere(0.15, mat(0xffffff, { map: canvasTex('ball', 128, 64, (c) => {
       const cols = ['#ffffff', '#ff4d6d', '#ffffff', '#3fa9ff', '#ffffff', '#ffc83d'];
@@ -934,6 +1205,7 @@ export function buildCargo(k) {
     inner.add(b);
     parts.ball = b;
   } else if (k === 'plant') {
+    parts.lie = 0.13;
     const pot = cyl(0.13, 0.1, 0.22, mat(0xc0643b), 16);
     pot.position.y = 0.11;
     inner.add(pot);
@@ -949,17 +1221,19 @@ export function buildCargo(k) {
       inner.add(lf);
     }
   } else if (k === 'lamp') {
+    parts.lie = 0.14;
     const base = cyl(0.13, 0.14, 0.03, mat(0x333333, { metalness: 0.5, roughness: 0.4 }), 18);
     base.position.y = 0.015;
     inner.add(base);
     const pole = cyl(0.015, 0.015, 0.68, mat(0x333333, { metalness: 0.6, roughness: 0.3 }), 8);
     pole.position.y = 0.37;
     inner.add(pole);
-    const shade = cyl(0.08, 0.15, 0.22, mat(0xfff1c1, { emissive: 0xffd77a, emissiveIntensity: 0.6, side: THREE.DoubleSide }), 18);
+    const shade = cyl(0.075, 0.14, 0.22, mat(0xfff1c1, { emissive: 0xffd77a, emissiveIntensity: 0.6, side: THREE.DoubleSide }), 18);
     shade.position.y = 0.79;
     inner.add(shade);
     parts.shade = shade;
   } else if (k === 'vase') {
+    parts.lie = 0.12;
     const pts = [];
     for (let i = 0; i <= 14; i++) {
       const y = (i / 14) * 0.45;
@@ -1020,26 +1294,26 @@ export function buildCargo(k) {
     const fur = mat(0xf2a541, { roughness: 0.9 });
     const cat = new THREE.Group();
     const body = sphere(0.1, fur, 14);
-    body.scale.set(1.7, 0.95, 0.95);
+    body.scale.set(1.35, 0.95, 0.95); // 縮短一點，才塞得進碰撞圓（不會插進旁邊的貨物）
     body.position.y = 0.16;
     cat.add(body);
-    const head = sphere(0.075, fur, 14);
-    head.position.set(0.17, 0.24, 0);
+    const head = sphere(0.07, fur, 14);
+    head.position.set(0.13, 0.235, 0);
     cat.add(head);
     for (const z of [-0.04, 0.04]) {
       const ear = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.05, 4), fur);
-      ear.position.set(0.17, 0.32, z);
+      ear.position.set(0.13, 0.31, z);
       cat.add(ear);
       const eye = sphere(0.012, mat(0x1f3d1f), 6);
-      eye.position.set(0.235, 0.255, z * 0.8);
+      eye.position.set(0.193, 0.25, z * 0.8);
       cat.add(eye);
     }
     const tail = cyl(0.018, 0.012, 0.26, fur, 6);
-    tail.position.set(-0.2, 0.26, 0);
+    tail.position.set(-0.16, 0.25, 0);
     tail.rotation.z = 0.7;
     cat.add(tail);
     const legs = [];
-    for (const [x, z] of [[0.09, 0.05], [0.09, -0.05], [-0.09, 0.05], [-0.09, -0.05]]) {
+    for (const [x, z] of [[0.075, 0.05], [0.075, -0.05], [-0.075, 0.05], [-0.075, -0.05]]) {
       const lg = cyl(0.022, 0.022, 0.1, fur, 6);
       lg.position.set(x, 0.05, z);
       cat.add(lg);

@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import './lang.js';
 import { LEVELS, LEVEL_BY_ID, compileLevel } from './levels.js';
 import { createSim, layoutFor, cornerInputs, roleInput, BOARD, CARGO, VMAX, CORNERS } from './sim.js';
-import { buildWorld, buildBoard, buildMover, buildCargo, themeAt } from './world.js';
+import { buildWorld, buildBoard, buildMover, buildCargo, themeAt, MOVER_H } from './world.js';
 
 const { t: tr } = window.I18N;
 
@@ -94,6 +94,10 @@ export function create(api) {
   const now = () => performance.now() / 1000;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rand = (a, b) => a + Math.random() * (b - a);
+  const smooth01 = (x) => {
+    const k = clamp(x, 0, 1);
+    return k * k * (3 - 2 * k);
+  };
   const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const cargoName = (k) => tr('move.c.' + k);
@@ -246,7 +250,7 @@ export function create(api) {
       if (showLabel) label.querySelector('span').textContent = hp.name;
       label.classList.toggle('hidden', !showLabel);
       $('mv-labels').appendChild(label);
-      return { m, mesh, label, ph: Math.random() * 6, trip: 0, hp };
+      return { m, mesh, label, ph: Math.random() * 6, trip: 0, hp, handL: [new THREE.Vector3(), new THREE.Vector3()], headW: new THREE.Vector3() };
     });
     // 貨物
     for (const c of cargoMeshes) {
@@ -719,6 +723,7 @@ export function create(api) {
     camShake = Math.max(camShake, a);
   }
   const tmpV = new THREE.Vector3();
+  const occTargets = []; // 鏡頭要看得到的點：木板、每個工人的頭（擋住的牆會變透明）
   const bgCol = new THREE.Color(), fogCol = new THREE.Color();
 
   function syncScene(t, dt) {
@@ -739,7 +744,7 @@ export function create(api) {
         const d = it.tipDir - it.yaw;
         const ax = Math.sin(d), az = Math.cos(d);
         c.inner.quaternion.setFromAxisAngle(tmpV.set(-ax, 0, -az).normalize(), Math.PI / 2);
-        c.inner.position.y = it.D.r * 0.85;
+        c.inner.position.y = c.lie || it.D.r * 0.85;
       } else {
         c.inner.quaternion.identity();
         c.inner.position.y = 0;
@@ -765,39 +770,76 @@ export function create(api) {
 
     // 工人
     board.updateMatrixWorld(true);
-    const handW = [new THREE.Vector3(), new THREE.Vector3()];
-    const walking = S.v > 0.05;
+    const walk = clamp(S.v / 0.5, 0, 1);
+    const { L: BL, W: BW, T: BT } = BOARD;
+    occTargets.length = 0;
+    occTargets.push(board.position);
     movers.forEach((mv) => {
       const m = mv.m;
       const sm = S.s + m.u;
+      const dirU = m.u > 0 ? 1 : -1;
+      // 站在中間的人（前、後）：地上有障礙時繞到旁邊走，不要穿過去
+      let side = 0;
+      if (Math.abs(m.v) < 0.5) {
+        for (const f of lv.feats) {
+          if (f.k !== 'rail') continue;
+          const d = Math.abs(sm - f.s) - f.len / 2;
+          side = Math.max(side, 1 - smooth01((d - 0.25) / 0.9));
+        }
+      }
+      const sideV = dirU; // 前面的人往左、後面的人往右繞
+      const vPos = Math.abs(m.v) < 0.5 ? m.v + sideV * 0.95 * side : m.v - Math.sign(m.v) * 0.05;
       const p = lv.toWorld(S.s, 0);
       const ca = Math.cos(a.th), sa = Math.sin(a.th);
       // 板子座標 (u, -v) 繞 y 轉 th
-      const lx = m.u, lz = -m.v;
+      const lx = m.u, lz = -vPos;
       const wx = p.x + lx * ca + lz * sa;
       const wz = p.z - lx * sa + lz * ca;
       const feet = lv.gStep(sm);
-      let fy = feet;
-      // 跨過地上的障礙（跳一下）
+      // 頭頂上有低的橫樑 / 門框：蹲低、彎腰鑽過去
+      let duck = 0;
       for (const f of lv.feats) {
-        if (f.k === 'rail' && Math.abs(sm - f.s) < f.len / 2 + 0.3 && Math.abs(m.v) < 0.5) fy = Math.max(fy, feet + Math.sin(clamp((sm - f.s + f.len / 2 + 0.3) / (f.len + 0.6), 0, 1) * Math.PI) * (f.h * 0.5));
+        if (f.k !== 'beam' && f.k !== 'door') continue;
+        const d = Math.abs(sm - f.s);
+        if (d > 1.1) continue;
+        const need = MOVER_H + 0.04 - (lv.gLin(f.s) + f.clear - feet);
+        if (need > 0) duck = Math.max(duck, need * (1 - smooth01((d - 0.3) / 0.7)));
       }
-      mv.mesh.obj.position.set(wx, fy, wz);
-      mv.mesh.obj.rotation.set(0, a.th, 0);
+      const o = mv.mesh.obj;
+      o.position.set(wx, feet, wz);
+      o.rotation.set(0, a.th, 0);
       mv.trip = Math.max(0, mv.trip - dt);
-      mv.mesh.obj.rotation.z = mv.trip > 0 ? -Math.sin((mv.trip / 0.8) * Math.PI) * 0.5 : 0;
+      o.rotation.z = mv.trip > 0 ? -Math.sin((mv.trip / 0.8) * Math.PI) * 0.5 : 0;
       mv.ph += S.v * dt * 6;
-      mv.mesh.obj.updateMatrixWorld(true);
+      o.updateMatrixWorld(true);
+      // 手：托在木板邊緣的底下（不插進板子裡）；繞路時改抓靠自己這邊的角
+      const hands = mv.handL;
       m.hands.forEach(([hu, hv], k) => {
-        board.localToWorld(handW[k].set(hu, -BOARD.T / 2, -hv));
-        mv.mesh.obj.worldToLocal(handW[k]);
+        let u = clamp(hu, -BL / 2 + 0.02, BL / 2 - 0.02);
+        let v = clamp(hv, -BW / 2 + 0.02, BW / 2 - 0.02);
+        if (side > 0) {
+          const near = Math.sign(hv) === sideV;
+          const cu = dirU * (near ? BL / 2 - 0.06 : BL / 2 - 0.34);
+          const cv = sideV * (near ? BW / 2 - 0.14 : BW / 2 - 0.02);
+          u += (cu - u) * side;
+          v += (cv - v) * side;
+        }
+        board.localToWorld(hands[k].set(u, -BT / 2 - 0.04, -v));
+        o.worldToLocal(hands[k]);
       });
-      const hy = (handW[0].y + handW[1].y) / 2;
-      const crouch = clamp(0.98 - hy, 0, 0.4);
-      mv.mesh.pose(handW, mv.ph, walking, crouch);
+      mv.mesh.pose({
+        hands,
+        ground: (dx) => lv.gStep(sm + dx) - feet,
+        ph: mv.ph,
+        walk,
+        duck,
+        dt,
+      });
+      const head = mv.mesh.top.getWorldPosition(mv.headW);
+      occTargets.push(head);
       // 名牌
       if (mv.hp && !mv.label.classList.contains('hidden')) {
-        tmpV.set(wx, fy + 2.05 - crouch, wz).project(camera);
+        tmpV.copy(head).project(camera);
         const vis = tmpV.z < 1;
         mv.label.style.transform = `translate(${((tmpV.x + 1) / 2) * W}px, ${((1 - tmpV.y) / 2) * H}px) translate(-50%, -100%)`;
         mv.label.style.opacity = vis ? 1 : 0;
@@ -861,7 +903,7 @@ export function create(api) {
     sun.position.set(board.position.x + 4, board.position.y + 10, board.position.z + 3);
     sun.target.position.copy(board.position);
 
-    R.world.update(t, dt, R.sim, camera.position);
+    R.world.update(t, dt, R.sim, camera.position, occTargets);
   }
   const _c = new THREE.Color();
   const tmpColor = (h) => _c.setHex(h);
