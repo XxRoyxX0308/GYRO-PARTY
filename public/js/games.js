@@ -57,4 +57,16 @@ window.GAMES = [
     hold: { zh: '直拿', en: 'Upright' },
     mouse: true,
   },
+  {
+    id: 'row',
+    en: 'DRAGON BOAT',
+    icon: '🐉',
+    color: '#1fd1b5',
+    color2: '#ff5b3a',
+    name: { zh: '划龍舟', en: 'Dragon Boat' },
+    tag: { zh: 'DRAGON BOAT', en: 'CO-OP' },
+    desc: { zh: '合作遊戲：手機當槳跟著鼓聲一起划，左右兩邊配合轉彎，跟其他龍舟搶第一', en: 'Co-op: your phone is a paddle. Stroke to the drum, steer as a crew and race rival dragon boats.' },
+    players: '1–4',
+    hold: { zh: '直拿', en: 'Upright' },
+  },
 ];

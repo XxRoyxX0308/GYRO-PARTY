@@ -1,0 +1,112 @@
+/* 划龍舟 — 手機控制器 */
+.rwp {
+  flex: 1; display: flex; flex-direction: column; gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: radial-gradient(120% 60% at 50% 30%, rgba(31, 143, 122, 0.25), transparent 70%);
+}
+.rwp.surge { background: radial-gradient(120% 70% at 50% 30%, rgba(255, 200, 60, 0.35), transparent 75%); }
+
+.rwp-me { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); }
+.rwp-side { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rwp-side small, .rwp-rank small { font-size: 12px; color: var(--dim); }
+.rwp-side b { font-size: 30px; line-height: 1.1; color: var(--c); }
+.rwp-rank { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.rwp-rank b { font-family: var(--display); font-size: 28px; line-height: 1; }
+.rwp-rank b.r1 { color: #ffd84d; }
+
+/* 現在該做什麼：划 / 停 / 傾 */
+.rwp-cue {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 150px; padding: 14px 12px 26px; border-radius: 22px; text-align: center;
+  border: 3px solid #46e08a; background: rgba(70, 224, 138, 0.14);
+  transition: background 0.2s, border-color 0.2s;
+}
+.rwp-cue-t { font-size: 54px; font-weight: 900; line-height: 1.05; color: #c9ffdf; }
+html[data-lang="en"] .rwp-cue-t { font-family: var(--display); font-size: 40px; }
+.rwp-cue-s { font-size: 15px; font-weight: 700; color: var(--dim); min-height: 1.2em; }
+.rwp-cue.hold { border-color: #ff4d6d; background: rgba(255, 77, 109, 0.22); }
+.rwp-cue.hold .rwp-cue-t { color: #ffd0d8; }
+.rwp-cue.all { border-color: #ff9f1c; background: rgba(255, 159, 28, 0.2); }
+.rwp-cue.all .rwp-cue-t { color: #ffe0b0; }
+.rwp-cue.lean { border-color: #3fa9ff; background: rgba(63, 169, 255, 0.18); }
+.rwp-cue.lean .rwp-cue-t { color: #d8ecff; }
+.rwp-cue.wait { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.06); }
+.rwp-cue.wait .rwp-cue-t { color: #fff; font-size: 34px; }
+.rwp-cue.win { border-color: #ffd84d; background: rgba(255, 216, 77, 0.16); }
+.rwp-cue.win .rwp-cue-t { color: #ffe9a8; font-size: 30px; }
+.rwp-cue.beat { animation: rwpBeat 0.28s ease-out; }
+.rwp-cue.hold.beat { animation: none; }
+@keyframes rwpBeat { from { transform: scale(1.05); box-shadow: 0 0 34px rgba(255, 255, 255, 0.35); } }
+.rwp-beats { position: absolute; bottom: 9px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
+.rwp-beats i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
+.rwp-beats i.past { background: rgba(255, 255, 255, 0.4); }
+.rwp-beats i.on { background: #fff; box-shadow: 0 0 10px #fff; transform: scale(1.3); }
+.rwp-beats i:first-child.on { background: #ffd84d; box-shadow: 0 0 12px #ffd84d; }
+
+/* 一個人玩：左右傾 */
+.rwp-lean { display: flex; align-items: center; gap: 10px; font-size: 20px; padding: 0 6px; }
+.rwp-lean-bar { position: relative; flex: 1; height: 14px; border-radius: 7px; background: rgba(255, 255, 255, 0.1); }
+.rwp-lean-bar::before, .rwp-lean-bar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 34%; border-radius: 7px; opacity: 0.15; background: #3fa9ff; }
+.rwp-lean-bar::before { left: 0; }
+.rwp-lean-bar::after { right: 0; }
+.rwp-lean.want-l .rwp-lean-bar::before, .rwp-lean.want-r .rwp-lean-bar::after { opacity: 0.6; animation: rwpPulse 0.5s infinite alternate; }
+.rwp-lean-bar i { position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
+@keyframes rwpPulse { to { opacity: 0.25; } }
+
+/* 上一下划得怎樣 */
+.rwp-fb { display: flex; justify-content: center; align-items: baseline; gap: 12px; min-height: 34px; }
+.rwp-fb b { font-size: 26px; font-weight: 900; opacity: 0; transition: opacity 0.3s; }
+.rwp-fb.show b { opacity: 1; animation: rwpQ 0.3s cubic-bezier(.2, 1.8, .4, 1); }
+.rwp-fb b.qp { color: #ffd84d; }
+.rwp-fb b.qg { color: #9dffc4; }
+.rwp-fb b.qo { color: #ff8fa3; font-size: 20px; }
+.rwp-fb span { font-size: 18px; font-weight: 900; color: #ffd84d; }
+@keyframes rwpQ { from { transform: scale(1.6); } }
+
+/* 槳的動作提示 */
+.rwp-pad {
+  flex: 1; min-height: 120px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 7%, transparent);
+}
+.rwp-pad.hit { animation: rwpHit 0.3s ease-out; }
+@keyframes rwpHit { from { background: color-mix(in srgb, var(--c) 45%, transparent); } }
+.rwp-gauge { width: min(70vw, 260px); height: auto; overflow: visible; }
+.rwp-gauge .ph { fill: #2a2f3a; stroke: #fff; stroke-width: 2.5; }
+.rwp-gauge .scr { fill: var(--c); }
+.rwp-gauge .pv { fill: #fff; }
+.rwp-gauge .lb { font-size: 22px; }
+.rwp-gauge .zone { fill: none; stroke-width: 10; stroke-linecap: round; }
+.rwp-gauge .zone.pull { stroke: var(--c); opacity: 0.75; }
+.rwp-gauge .zone.reach { stroke: rgba(255, 255, 255, 0.35); }
+.rwp-arrow { font-size: 26px; font-weight: 900; }
+.rwp-arrow.pull { color: #fff; }
+.rwp-arrow.reach { color: var(--dim); }
+.rwp-prog { width: 70%; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.rwp-prog i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width 0.06s linear; }
+.rwp-prog i.reach { background: rgba(255, 255, 255, 0.4); }
+.rwp-count { font-size: 14px; color: var(--dim); font-weight: 700; }
+
+.rwp-actions { display: flex; flex-direction: column; gap: 8px; }
+.rwp-ghost {
+  font: inherit; font-weight: 700; font-size: 15px;
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px; padding: 12px;
+}
+.rwp-settings { background: rgba(255, 255, 255, 0.05); border-radius: 14px; padding: 8px 12px; font-size: 14px; }
+.rwp-settings summary { cursor: pointer; color: var(--dim); }
+.rwp-settings .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.rwp-settings .tip { margin-top: -6px; font-size: 12px; color: var(--dim); }
+.rwp-settings input[type="range"] { flex: 1; accent-color: var(--c); }
+.rwp-settings .dbg { font-family: ui-monospace, monospace; font-size: 11px; color: var(--dim); }
+
+@media (max-height: 640px) {
+  .rwp-cue { min-height: 120px; }
+  .rwp-cue-t { font-size: 44px; }
+  .rwp-pad { min-height: 90px; }
+}
