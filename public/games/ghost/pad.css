@@ -1,0 +1,104 @@
+/* 鬼屋手電筒 — 手機控制器 */
+.ghp {
+  flex: 1; display: flex; flex-direction: column; gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: radial-gradient(120% 60% at 50% 40%, rgba(30, 20, 50, 0.6), transparent 70%);
+}
+
+/* 你的手電筒 */
+.ghp-me { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); }
+.ghp-lamp {
+  position: relative; flex: 0 0 50px; width: 50px; height: 50px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--c) 45%, color-mix(in srgb, var(--c) 30%, transparent) 70%, transparent 72%);
+  box-shadow: 0 0 26px var(--c);
+}
+.ghp-lamp i { position: absolute; inset: -10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--c) 60%, transparent); animation: ghpRing 1.8s ease-out infinite; }
+@keyframes ghpRing { from { transform: scale(0.7); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+.ghp-me-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ghp-me-t small { font-size: 12px; color: var(--dim); }
+.ghp-me-t b { font-size: 26px; color: var(--c); line-height: 1.1; }
+.ghp-me-t span { font-size: 14px; font-weight: 700; }
+.ghp-me-t span.big { font-size: 19px; color: #ffd84d; }
+.ghp-kid { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ghp-kid small { font-size: 12px; color: var(--dim); }
+.ghp-kid span { display: flex; gap: 2px; font-size: 22px; line-height: 1; }
+.ghp-kid i { font-style: normal; color: rgba(255, 255, 255, 0.15); }
+.ghp-kid i.on { color: #ff4d6d; text-shadow: 0 0 8px rgba(255, 77, 109, 0.7); }
+
+/* 封印需要你 */
+.ghp-need {
+  text-align: center; font-size: 19px; font-weight: 900; line-height: 1.35;
+  padding: 10px 12px; border-radius: 16px;
+  animation: ghpPulse 0.5s infinite alternate;
+}
+.ghp-need.find { background: rgba(170, 110, 255, 0.2); color: #e8d8ff; border: 2px solid #b98cff; }
+.ghp-need.go { background: rgba(255, 200, 61, 0.2); color: #fff0b0; border: 2px solid #ffc83d; }
+.ghp-need.ok { background: rgba(70, 224, 138, 0.18); color: #c9ffdf; border: 2px solid #46e08a; animation: none; }
+@keyframes ghpPulse { to { transform: scale(1.03); } }
+
+/* 電池 */
+.ghp-batw { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ghp-bat { display: flex; align-items: center; width: 100%; max-width: 360px; }
+.ghp-cell {
+  position: relative; flex: 1; height: 62px; border-radius: 14px; overflow: hidden;
+  border: 3px solid rgba(255, 255, 255, 0.55); background: rgba(0, 0, 0, 0.35);
+}
+.ghp-fill { position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: 8px; background: linear-gradient(180deg, #8affb8, #2fbf6a); transition: width 0.15s; max-width: calc(100% - 8px); }
+.ghp-fill.m { background: linear-gradient(180deg, #d8ff8a, #8ac83a); }
+.ghp-fill.l { background: linear-gradient(180deg, #ffe08a, #ff9f1c); }
+.ghp-fill.e { width: 0 !important; }
+.ghp-cell b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: 26px; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7); }
+.ghp-nub { width: 10px; height: 26px; border-radius: 0 6px 6px 0; background: rgba(255, 255, 255, 0.55); }
+.ghp-bat.chg .ghp-cell { border-color: #ffe066; box-shadow: 0 0 22px rgba(255, 220, 80, 0.6); animation: ghpZap 0.18s infinite alternate; }
+.ghp-bat.low .ghp-cell { border-color: #ff9f1c; }
+.ghp-bat.empty .ghp-cell { border-color: #ff4d6d; animation: ghpEmpty 0.45s infinite alternate; }
+@keyframes ghpZap { to { transform: translateX(2px) rotate(0.6deg); } }
+@keyframes ghpEmpty { to { background: rgba(120, 10, 30, 0.6); transform: scale(1.03); } }
+.ghp-btxt { font-size: 16px; font-weight: 900; color: var(--dim); min-height: 1.3em; text-align: center; }
+.ghp-btxt.bad { color: #ff8fa3; font-size: 19px; }
+.ghp-btxt.chg { color: #ffe066; }
+
+/* 瞄準 / 重新置中 */
+.ghp-aim {
+  flex: 1; min-height: 130px;
+  border-radius: 22px;
+  border: 2px dashed color-mix(in srgb, var(--c) 60%, transparent);
+  background: color-mix(in srgb, var(--c) 7%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  text-align: center;
+}
+.ghp-aim.tapped { animation: ghpTap 0.35s ease-out; }
+@keyframes ghpTap { from { background: color-mix(in srgb, var(--c) 45%, transparent); } }
+.ghp-screen {
+  position: relative; width: 144px; height: 81px;
+  border: 2px solid rgba(255, 255, 255, 0.35); border-radius: 8px;
+  background: #07050c; overflow: hidden;
+}
+.ghp-dot {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), color-mix(in srgb, var(--c) 70%, transparent) 45%, transparent 70%);
+}
+.ghp-rc { display: flex; flex-direction: column; gap: 4px; }
+.ghp-rc b { font-size: 18px; }
+.ghp-rc span { font-size: 12px; color: var(--dim); }
+
+.ghp-actions { display: flex; flex-direction: column; gap: 8px; }
+.ghp-ghost {
+  font: inherit; font-weight: 700; font-size: 15px;
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px; padding: 12px;
+}
+.ghp-settings { background: rgba(255, 255, 255, 0.05); border-radius: 14px; padding: 8px 12px; font-size: 14px; }
+.ghp-settings summary { cursor: pointer; color: var(--dim); }
+.ghp-settings .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.ghp-settings input[type="range"] { flex: 1; accent-color: var(--c); }
+.ghp-settings .grip label { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+.ghp-settings .dbg { font-family: ui-monospace, monospace; font-size: 11px; color: var(--dim); }
+
+@media (max-height: 640px) {
+  .ghp-cell { height: 50px; }
+  .ghp-aim { min-height: 100px; }
+}

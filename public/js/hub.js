@@ -298,7 +298,7 @@
   function toggleTest() {
     const tp = players.find((p) => p && p.virtual === 'test');
     if (tp) removePlayer(tp);
-    else addVirtual('test', t(game && game.id === 'slice' ? 'name.mouse' : 'name.keys'));
+    else addVirtual('test', t(game && game.meta.mouse ? 'name.mouse' : 'name.keys'));
   }
 
   function onMessage(cid, m) {
@@ -392,6 +392,7 @@
   function initCards() {
     const wrap = $('game-cards');
     wrap.innerHTML = '';
+    wrap.classList.toggle('two-col', GAMES.length === 4); // 4 款遊戲排成 2×2，不要剩一張孤零零在第二排
     GAMES.forEach((g, i) => {
       const b = document.createElement('button');
       b.className = 'gcard';

@@ -4,6 +4,7 @@
  *   games/<id>/host.js  （主畫面，export function create(api)）
  *   games/<id>/pad.js   （手機控制器，export function create(api)）
  * name / tag / desc / hold 可以寫成 { zh, en }，會依目前語言顯示（I18N.pick）
+ * mouse: true → 按 M 加入的測試玩家用滑鼠（指向類的遊戲）
  */
 window.GAMES = [
   {
@@ -17,6 +18,7 @@ window.GAMES = [
     desc: { zh: '把手機當刀揮，切水果、閃炸彈、搶寶箱道具', en: 'Swing your phone like a blade. Slice fruit, dodge bombs, grab power-ups.' },
     players: '1–4',
     hold: { zh: '直拿', en: 'Upright' },
+    mouse: true,
   },
   {
     id: 'race',
@@ -41,5 +43,18 @@ window.GAMES = [
     desc: { zh: '合作遊戲：每人抬木板的一角，保持水平把東西搬上卡車', en: 'Co-op: each player lifts one corner. Keep the board level and get everything onto the truck.' },
     players: '1–4',
     hold: { zh: '平放', en: 'Flat' },
+  },
+  {
+    id: 'ghost',
+    en: 'GHOST LIGHT',
+    icon: '🔦',
+    color: '#9fe8ff',
+    color2: '#b066ff',
+    name: { zh: '鬼屋手電筒', en: 'Ghost Light' },
+    tag: { zh: 'GHOST LIGHT', en: 'CO-OP' },
+    desc: { zh: '合作遊戲：手機當手電筒照亮鬼屋，照退鬼魂、解開封印，護送怕黑的小孩', en: 'Co-op: your phone is a flashlight. Banish ghosts, break seals and guide a kid who is afraid of the dark.' },
+    players: '1–4',
+    hold: { zh: '直拿', en: 'Upright' },
+    mouse: true,
   },
 ];
