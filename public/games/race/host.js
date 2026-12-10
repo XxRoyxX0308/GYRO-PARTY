@@ -5,7 +5,7 @@ import { createSim } from './sim.js';
 import { CARS, CAR_BY_ID, buildCar } from './cars.js';
 import { ITEM_INFO, makeProp, missileModel, mineModel, bulletModel, itemBoxModel } from './items.js';
 import { buildTrackScene, buildArenaScene } from './world.js';
-import { CHARGE_T } from './physics.js';
+import { CHARGE_T, forwardSpeed } from './physics.js';
 import { trackName } from './lang.js';
 
 const { t: tr } = window.I18N; // 這個檔案裡 t 常常是別的東西，翻譯用 tr
@@ -679,6 +679,7 @@ export function create(api) {
       item: c.held ? c.held.id : null,
       ammo: c.held ? c.held.ammo : 0,
       spd: Math.round(c.speed * 3.6),
+      rv: forwardSpeed(c) < -1 ? 1 : 0,
       dl: c.driftOn ? c.driftLv : -1,
       wrong: c.wrongT > 1 ? 1 : 0,
       mode: S.mode,
@@ -988,8 +989,7 @@ export function create(api) {
       if (hub.virtual === 'test') {
         const L = keys.has('arrowleft') || keys.has('a'), Rr = keys.has('arrowright') || keys.has('d');
         const up = keys.has('arrowup') || keys.has('w'), dn = keys.has('arrowdown') || keys.has('s');
-        pp.revHold = dn && c.speed < 1 ? (pp.revHold || 0) + dt : 0;
-        c.inp = { steer: (Rr ? 1 : 0) - (L ? 1 : 0), gas: up ? 1 : 0, brake: dn ? 1 : 0, rev: pp.revHold > 0.8, drift: keys.has('shift') };
+        c.inp = { steer: (Rr ? 1 : 0) - (L ? 1 : 0), gas: up ? 1 : 0, brake: dn ? 1 : 0, rev: dn && !up, drift: keys.has('shift') };
         const sp = keys.has(' ');
         if (sp !== pp.btn) {
           pp.btn = sp;
@@ -1002,7 +1002,8 @@ export function create(api) {
       c.auto = !hub.connected;
       if (c.auto) continue;
       const g = pp.in.g || 0;
-      c.inp = { steer: pp.in.s || 0, gas: Math.max(0, g), brake: Math.max(0, -g), rev: !!pp.in.r, drift: pp.drift };
+      // 往後傾就是煞車＋倒車：停下來直接往後退
+      c.inp = { steer: pp.in.s || 0, gas: Math.max(0, g), brake: Math.max(0, -g), rev: g < 0 || !!pp.in.r, drift: pp.drift };
       while (pp.btnQ.length) S.setBtn(c, pp.btnQ.shift());
       if (c.btnHeld !== pp.btn && now() - pp.lastBtn > 0.5) S.setBtn(c, pp.btn);
     }

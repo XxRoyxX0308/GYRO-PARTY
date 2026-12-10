@@ -34,7 +34,7 @@ export function aiInput(c, S, dt) {
     A.stuckT += dt;
     if (A.stuckT > 1.4) {
       A.stuckT = 0;
-      A.revT = 1.3;
+      A.revT = 0.9;
       // 倒車時把車頭轉回賽道方向
       let want = Math.random() * TAU;
       if (S.T) want = Math.atan2(S.T.tx[c.ti], S.T.tz[c.ti]);

@@ -10,9 +10,11 @@ export const GRAV = 30;
 export const JUMP_MIN = 7;
 export const JUMP_MAX = 16.5;
 export const CHARGE_T = 0.7; // 按住多久蓄滿
-export const REV_MAX = 7; // 倒車最高速（很慢）
+export const REV_MAX = 9; // 倒車最高速（比前進慢很多）
+export const REV_ACC = 20; // 倒車加速度：往後傾一停下來就馬上往後退
 export const DRIFT_LV = [0.75, 1.7, 2.7]; // 甩尾幾秒到達第 1/2/3 段
 export const DRIFT_BOOST = [0, 0.55, 1.0, 1.5]; // 各段放開後的加速秒數
+export const DRIFT_KEEP = 0.85; // 甩尾時被抓地力吃掉的側向速度，有多少比例轉回前進方向
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -140,17 +142,24 @@ export function stepCar(c, inp, dt, world) {
   const boosting = c.boostT > 0;
   if (c.grounded) {
     const maxS = st.maxSpd * c.spdMul * (boosting ? c.boostMul : 1);
+    // 極速看的是「整體」速度（含側滑），甩尾時側向速度很大，才不會越甩越快
+    const spd = Math.hypot(vf, vl);
     if (gas > 0) {
       // 倒車中踩油門：先快速煞停（可以直接越過 0，否則上坡起步會卡在 0）
       if (vf < 0) vf += 28 * gas * dt;
-      else if (vf < maxS) vf += st.acc * gas * (1 - 0.6 * (vf / maxS)) * dt;
+      else if (spd < maxS) vf += st.acc * gas * (1 - 0.6 * (spd / maxS)) * dt;
     }
-    if (boosting && vf < maxS) vf = Math.min(maxS, vf + 40 * dt);
+    if (boosting && spd < maxS) vf = Math.min(maxS, vf + 40 * dt);
     if (vf > maxS) vf = Math.max(maxS, vf - 14 * dt);
-    if (brake > 0 && vf > 0) vf = Math.max(0, vf - 42 * brake * dt);
-    if (inp.rev && ctl && vf <= 0.6) vf = Math.max(-REV_MAX, vf - 5 * dt);
-    if (!gas && !inp.rev && !boosting) {
-      const dec = (2.6 + 0.012 * vf * vf) * dt;
+    // 煞車：輕輕往後傾也要煞得住
+    if (brake > 0 && vf > 0) vf = Math.max(0, vf - 42 * (0.35 + 0.65 * brake) * dt);
+    const reversing = inp.rev && ctl && vf <= 0.6;
+    if (reversing) {
+      // 停下來就直接往後退，不用等
+      vf = vf > -REV_MAX ? Math.max(-REV_MAX, vf - REV_ACC * dt) : Math.min(-REV_MAX, vf + 14 * dt);
+    } else if (!gas && !boosting) {
+      // 放開油門：滑行阻力（溫和，轉彎時油門短暫斷掉也不會一下子掉很多速）
+      const dec = (vf < 0 ? 9 : 3 + 0.004 * vf * vf) * dt;
       vf = Math.abs(vf) <= dec ? 0 : vf - Math.sign(vf) * dec;
     }
     if (c.squashT > 0 || c.spinT > 0) {
@@ -165,7 +174,7 @@ export function stepCar(c, inp, dt, world) {
     const grip = c.driftOn ? 1.7 : c.spinT > 0 ? 1.2 : st.grip;
     const vl2 = vl * Math.exp(-grip * dt);
     if (vf > 0.5 && c.spinT <= 0) {
-      const keep = c.driftOn ? 0.5 : 0.8;
+      const keep = c.driftOn ? DRIFT_KEEP : 0.9;
       vf = Math.sqrt(vf * vf + keep * (vl * vl - vl2 * vl2));
     }
     vl = vl2;

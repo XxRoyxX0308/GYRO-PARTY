@@ -117,10 +117,9 @@ html[data-lang="en"] .stat span { width: 4.8em; }
 .wheel i:nth-child(1) { left: 2px; right: 2px; top: 50%; height: 6px; margin-top: -3px; }
 .wheel i:nth-child(2) { left: 50%; width: 6px; margin-left: -3px; top: 50%; bottom: 2px; }
 .pedal { position: relative; width: 18px; height: 70px; border-radius: 9px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid rgba(255, 255, 255, 0.3); }
-.pz.gas { flex: 21; background: linear-gradient(0deg, rgba(70, 224, 138, 0.35), #46e08a); }
-.pz.coast { flex: 12; background: rgba(255, 255, 255, 0.12); }
-.pz.brake { flex: 18; background: linear-gradient(0deg, #ff4d6d, rgba(255, 77, 109, 0.35)); }
-.pz.rev { flex: 9; background: #7a1020; }
+.pz.gas { flex: 22; background: linear-gradient(0deg, rgba(70, 224, 138, 0.35), #46e08a); }
+.pz.coast { flex: 11; background: rgba(255, 255, 255, 0.12); }
+.pz.brake { flex: 27; background: linear-gradient(0deg, #7a1020, #ff4d6d 45%, rgba(255, 77, 109, 0.35)); }
 .pm { position: absolute; left: -4px; right: -4px; height: 4px; margin-top: -2px; background: #fff; box-shadow: 0 0 6px #fff; top: 40%; }
 .c-msg { font-size: 13px; font-weight: 900; min-height: 18px; text-align: center; color: #ffe8a8; }
 

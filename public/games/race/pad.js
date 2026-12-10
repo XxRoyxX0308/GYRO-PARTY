@@ -1,7 +1,7 @@
 /*
  * 體感賽車 — 手機控制器（橫拿，像方向盤）
  *   左右轉（像轉方向盤）＝ 轉向
- *   往前傾 ＝ 油門、往後傾 ＝ 煞車；一直往後倒到底 1 秒以上才會慢慢倒車
+ *   往前傾 ＝ 油門、往後傾 ＝ 煞車，停下來後繼續往後傾就直接倒車
  *   左半邊按住 ＝ 甩尾、右半邊 ＝ 道具 / 跳躍（按住蓄力）
  */
 import * as THREE from '../../vendor/three.module.min.js';
@@ -72,7 +72,7 @@ export function create(api) {
         <div class="c-ind">
           <div class="wheel-w"><div class="wheel" id="r-wheel"><i></i><i></i></div></div>
           <div class="pedal">
-            <div class="pz gas"></div><div class="pz coast"></div><div class="pz brake"></div><div class="pz rev"></div>
+            <div class="pz gas"></div><div class="pz coast"></div><div class="pz brake"></div>
             <div class="pm" id="r-pm"></div>
           </div>
         </div>
@@ -139,7 +139,6 @@ export function create(api) {
   let calibrated = false;
   let steerDeg = 0, pitchDeg = 35;
   let steer = 0, pedal = 0, rev = false;
-  let backT = 0;
   let drift = false, btn = false;
   let btnDownT = 0;
   let lastOriT = 0;
@@ -359,26 +358,30 @@ export function create(api) {
   function onOri(e, up) {
     const a = api.angle() * D2R;
     const usx = up.x * Math.cos(a) - up.y * Math.sin(a);
+    const usy = up.x * Math.sin(a) + up.y * Math.cos(a);
     const usz = up.z;
-    steerDeg = Math.asin(clamp(-usx, -1, 1)) * R2D;
-    pitchDeg = Math.asin(clamp(usz, -1, 1)) * R2D;
-    const now = performance.now();
-    const dt = lastOriT ? Math.min(0.2, (now - lastOriT) / 1000) : 0;
-    lastOriT = now;
+    // 轉方向盤有兩種轉法：繞螢幕法線轉（像真的方向盤）或繞視線的水平軸轉。
+    // 只用其中一種算法，另一種轉法就會讓「前後傾」跟著變 → 轉彎時油門突然斷掉。
+    // 兩種算法各取一半，轉彎時前後傾角幾乎不受影響，方向盤也不會因為前傾而變鈍。
+    const sAsin = Math.asin(clamp(-usx, -1, 1));
+    const sWheel = Math.atan2(-usx, Math.max(0.05, usy));
+    steerDeg = (sAsin + sWheel) * 0.5 * R2D;
+    const pAsin = Math.asin(clamp(usz, -1, 1));
+    const pRoll = Math.atan2(usz, Math.max(0.05, usy));
+    pitchDeg = (pAsin + pRoll) * 0.5 * R2D;
+    lastOriT = performance.now();
     // 方向盤（小死區）
     const R = rangeDeg();
     const dz = 2.5;
     const ad = Math.max(0, Math.abs(steerDeg) - dz);
     steer = clamp((Math.sign(steerDeg) * ad) / (R - dz), -1, 1);
-    // 油門 / 煞車
+    // 油門 / 煞車：油門踩下去後有遲滯，轉彎時手稍微回正也不會斷油（要回到中立點以下才放開）
     const d = (pitchDeg - neutral) * (S.inv ? -1 : 1);
-    if (d > 4) pedal = clamp((d - 4) / 13, 0, 1);
+    if (d > 3 || (pedal > 0 && d > -4)) pedal = clamp((d - 2) / 14, 0.15, 1);
     else if (d < -8) pedal = -clamp((-d - 8) / 12, 0, 1);
     else pedal = 0;
-    // 一直往後倒到底才倒車
-    if (d < -26) backT += dt;
-    else backT = 0;
-    rev = backT > 1.0;
+    // 往後傾 = 煞車；停下來後直接倒車（不用等）
+    rev = pedal < 0;
     sendInput(false);
     if (scr === 'drive') drawIndicators(d);
   }
@@ -403,7 +406,7 @@ export function create(api) {
       // 刻度：+25（上）~ -35（下）
       const pct = clamp((25 - d) / 60, 0, 1) * 100;
       $('r-pm').style.top = pct + '%';
-      if (performance.now() > msgT) $('r-msg').textContent = rev ? tr('race.reversing') : '';
+      if (performance.now() > msgT) $('r-msg').textContent = rev && hudS && hudS.rv ? tr('race.reversing') : '';
     });
   }
   function say(text, dur = 1.6) {
