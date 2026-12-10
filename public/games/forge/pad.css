@@ -1,0 +1,130 @@
+/* 打鐵舖 — 手機控制器 */
+.fgp {
+  flex: 1; display: flex; flex-direction: column; gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: radial-gradient(120% 60% at 50% 30%, rgba(255, 120, 40, 0.2), transparent 70%);
+}
+
+/* 現在該做什麼：聽 / 敲 / 淬火 */
+.fgp-cue {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 160px; padding: 14px 12px 14px; border-radius: 22px; text-align: center;
+  border: 3px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.06);
+  transition: background 0.2s, border-color 0.2s;
+}
+.fgp-cue-t { font-size: 50px; font-weight: 900; line-height: 1.05; color: #fff; }
+html[data-lang="en"] .fgp-cue-t { font-family: var(--display); font-size: 38px; }
+.fgp-cue-s { font-size: 15px; font-weight: 700; color: var(--dim); min-height: 1.2em; }
+.fgp-cue.wait .fgp-cue-t { font-size: 32px; }
+.fgp-cue.lobby .fgp-cue-t { font-size: 46px; }
+.fgp-cue.watch { border-color: #7fb8ff; background: rgba(90, 150, 255, 0.16); }
+.fgp-cue.watch .fgp-cue-t { color: #d6e8ff; }
+.fgp-cue.hit { border-color: #ff9f3a; background: rgba(255, 140, 40, 0.22); }
+.fgp-cue.hit .fgp-cue-t { color: #ffe0b0; }
+.fgp-cue.rest .fgp-cue-t { color: rgba(255, 255, 255, 0.6); }
+.fgp-cue.intro { border-color: #ffc83d; background: rgba(255, 200, 61, 0.12); }
+.fgp-cue.intro .fgp-cue-t { font-size: 34px; color: #ffe9a8; }
+.fgp-cue.quench { border-color: #7fd8ff; background: rgba(110, 210, 255, 0.22); animation: fgpQ 0.5s infinite alternate; }
+.fgp-cue.quench .fgp-cue-t { color: #dff6ff; }
+@keyframes fgpQ { to { box-shadow: 0 0 30px rgba(127, 216, 255, 0.6); } }
+.fgp-cue.bad { border-color: #ff4d6d; background: rgba(255, 77, 109, 0.2); }
+.fgp-cue.bad .fgp-cue-t { color: #ffd0d8; }
+.fgp-cue.win { border-color: #ffd84d; background: rgba(255, 216, 77, 0.16); }
+.fgp-cue.win .fgp-cue-t { color: #ffe9a8; font-size: 28px; }
+
+/* 這一小節自己的音符 */
+.fgp-notes { position: relative; width: 100%; height: 40px; margin-top: 8px; }
+.fgp-lane { position: absolute; left: 18px; right: 18px; top: 0; bottom: 0; border-radius: 12px; background: rgba(0, 0, 0, 0.28); }
+.fgp-lane .bt { position: absolute; top: 8px; bottom: 8px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.18); }
+.fgp-lane .nt {
+  position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6); border: 3px solid var(--c); transition: transform 0.15s;
+}
+.fgp-lane .nt.h { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-width: 4px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6); }
+.fgp-lane .nt.shown { background: var(--c); transform: scale(1.25); }
+.fgp-lane .nt.blind { border-style: dashed; border-color: rgba(255, 255, 255, 0.5); }
+.fgp-lane .nt.rp { background: #ffd84d; border-color: #fff; }
+.fgp-lane .nt.rg { background: var(--c); }
+.fgp-lane .nt.rb { background: rgba(255, 255, 255, 0.4); }
+.fgp-lane .nt.rm { background: #ff4d6d; border-color: #ff4d6d; opacity: 0.6; }
+.fgp-ph { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff; left: 0; }
+.fgp-notes .fgp-ph { left: 18px; }
+.fgp-ph.call { background: #9fd0ff; box-shadow: 0 0 8px #9fd0ff; }
+
+/* 上一下敲得怎樣 */
+.fgp-fb { display: flex; justify-content: center; align-items: baseline; gap: 12px; min-height: 34px; }
+.fgp-fb b { font-size: 26px; font-weight: 900; opacity: 0; transition: opacity 0.3s; }
+.fgp-fb.show b { opacity: 1; animation: fgpQb 0.3s cubic-bezier(.2, 1.8, .4, 1); }
+.fgp-fb b.qp, .fgp-fb b.gold { color: #ffd84d; }
+.fgp-fb b.qg { color: #9dffc4; }
+.fgp-fb b.qb { color: #fff; }
+.fgp-fb b.qm, .fgp-fb b.bad { color: #ff8fa3; font-size: 21px; }
+.fgp-fb b.f { color: #ffb070; }
+.fgp-fb b.dk { color: #9fe8ff; }
+.fgp-fb span { font-size: 18px; font-weight: 900; color: #ffd84d; }
+@keyframes fgpQb { from { transform: scale(1.6); } }
+
+/* 鐵鎚的動作提示 */
+.fgp-pad {
+  flex: 1; min-height: 150px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 7%, transparent);
+}
+.fgp-pad.hit { animation: fgpHit 0.3s ease-out; }
+.fgp-pad.heavy { animation: fgpHeavy 0.4s ease-out; }
+@keyframes fgpHit { from { background: color-mix(in srgb, var(--c) 45%, transparent); } }
+@keyframes fgpHeavy { from { background: rgba(255, 170, 60, 0.6); transform: scale(1.02); } }
+.fgp-gauge { width: min(66vw, 240px); height: auto; overflow: visible; }
+.fgp-gauge .ph { fill: #9a6a3a; stroke: #fff; stroke-width: 2.5; }
+.fgp-gauge .scr { fill: var(--c); }
+.fgp-gauge .hd { fill: #6d7480; stroke: #fff; stroke-width: 2.5; }
+.fgp-gauge .pv { fill: #fff; }
+.fgp-gauge .lb { font-size: 22px; }
+.fgp-gauge .zone { fill: none; stroke-width: 10; stroke-linecap: round; }
+.fgp-gauge .zone.swing { stroke: var(--c); opacity: 0.8; }
+.fgp-gauge .zone.raise { stroke: rgba(255, 255, 255, 0.35); }
+.fgp-arrow { font-size: 24px; font-weight: 900; }
+.fgp-arrow.swing { color: #fff; }
+.fgp-arrow.raise { color: var(--dim); }
+.fgp-pow { display: flex; align-items: center; gap: 10px; width: 84%; font-size: 13px; font-weight: 700; color: var(--dim); }
+.fgp-powbar { position: relative; flex: 1; height: 14px; border-radius: 7px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.fgp-powbar i { display: block; height: 100%; width: 0; border-radius: 7px; background: #9dffc4; transition: width 0.12s; }
+.fgp-powbar i.heavy { background: linear-gradient(90deg, #ffb050, #ff5a3a); }
+.fgp-powbar b { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: #fff; opacity: 0.8; }
+.fgp-pow em { font-style: normal; min-width: 3.5em; text-align: right; color: #9dffc4; font-weight: 900; }
+.fgp-pow em.heavy { color: #ffb050; }
+.fgp-count { font-size: 13px; color: var(--dim); font-weight: 700; }
+
+/* 作品的狀態 */
+.fgp-piece { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
+.fgp-piece .ic { font-size: 28px; }
+.fgp-cr { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); }
+.fgp-cr .bar { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.fgp-cr .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9a6a, #ff4d6d); transition: width 0.2s; }
+.fgp-piece.danger .fgp-cr { color: #ff8fa3; }
+.fgp-piece b { font-size: 15px; color: #ffd84d; white-space: nowrap; }
+
+.fgp-actions { display: flex; flex-direction: column; gap: 8px; }
+.fgp-ghost {
+  font: inherit; font-weight: 700; font-size: 15px;
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px; padding: 12px;
+}
+.fgp-settings { background: rgba(255, 255, 255, 0.05); border-radius: 14px; padding: 8px 12px; font-size: 14px; }
+.fgp-settings summary { cursor: pointer; color: var(--dim); }
+.fgp-settings .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.fgp-settings .tip { margin-top: -6px; font-size: 12px; color: var(--dim); }
+.fgp-settings input[type="range"] { flex: 1; accent-color: var(--c); }
+.fgp-settings .dbg { font-family: ui-monospace, monospace; font-size: 11px; color: var(--dim); }
+
+@media (max-height: 640px) {
+  .fgp-cue { min-height: 130px; }
+  .fgp-cue-t { font-size: 42px; }
+  .fgp-pad { min-height: 110px; }
+  .fgp-gauge { width: min(56vw, 190px); }
+}

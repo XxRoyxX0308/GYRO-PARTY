@@ -69,4 +69,16 @@ window.GAMES = [
     players: '1–4',
     hold: { zh: '直拿', en: 'Upright' },
   },
+  {
+    id: 'forge',
+    en: 'FORGE BEAT',
+    icon: '🔨',
+    color: '#ff8a2a',
+    color2: '#ffd84d',
+    name: { zh: '打鐵舖', en: 'Forge Beat' },
+    tag: { zh: 'FORGE BEAT', en: 'CO-OP RHYTHM' },
+    desc: { zh: '合作節奏遊戲：手機當鐵鎚，聽師傅敲一段再照著敲回去，把訂單打好賺到營業額', en: 'Co-op rhythm: your phone is a hammer. Listen to the master, hammer the phrase back and fill the day’s orders.' },
+    players: '1–4',
+    hold: { zh: '直拿', en: 'Upright' },
+  },
 ];
