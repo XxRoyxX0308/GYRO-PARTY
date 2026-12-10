@@ -25,17 +25,9 @@
 .ghp-kid span { display: flex; gap: 2px; font-size: 22px; line-height: 1; }
 .ghp-kid i { font-style: normal; color: rgba(255, 255, 255, 0.15); }
 .ghp-kid i.on { color: #ff4d6d; text-shadow: 0 0 8px rgba(255, 77, 109, 0.7); }
-
-/* 封印需要你 */
-.ghp-need {
-  text-align: center; font-size: 19px; font-weight: 900; line-height: 1.35;
-  padding: 10px 12px; border-radius: 16px;
-  animation: ghpPulse 0.5s infinite alternate;
-}
-.ghp-need.find { background: rgba(170, 110, 255, 0.2); color: #e8d8ff; border: 2px solid #b98cff; }
-.ghp-need.go { background: rgba(255, 200, 61, 0.2); color: #fff0b0; border: 2px solid #ffc83d; }
-.ghp-need.ok { background: rgba(70, 224, 138, 0.18); color: #c9ffdf; border: 2px solid #46e08a; animation: none; }
-@keyframes ghpPulse { to { transform: scale(1.03); } }
+/* 你的光照在小孩身上：小孩那一格亮起你的顏色 */
+.ghp-kid { padding: 4px 8px; border-radius: 12px; transition: background 0.2s, box-shadow 0.2s; }
+.ghp-kid.lit { background: color-mix(in srgb, var(--c) 22%, transparent); box-shadow: inset 0 0 0 2px var(--c), 0 0 16px color-mix(in srgb, var(--c) 50%, transparent); }
 
 /* 電池 */
 .ghp-batw { display: flex; flex-direction: column; align-items: center; gap: 6px; }

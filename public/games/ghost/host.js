@@ -4,8 +4,8 @@
  * 最後畫自己會發光的東西（鬼的眼睛、封印、符文、光圈外框）。
  */
 import './lang.js';
-import { LEVELS, LEVEL_BY_ID, compileLevel, VW, VH, SYM_EMOJI, GHOST_EMOJI } from './levels.js';
-import { createSim, GHOST, KID } from './sim.js';
+import { LEVELS, LEVEL_BY_ID, compileLevel, VW, VH, GHOST_EMOJI } from './levels.js';
+import { createSim, KID } from './sim.js';
 import * as ART from './art.js';
 
 const { t: tr } = window.I18N;
@@ -93,13 +93,13 @@ export function create(api) {
   const lerp = (a, b, k) => a + (b - a) * k;
   const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const symE = (s) => SYM_EMOJI[s] || '✦';
   const colOf = (slot) => (api.colors[slot] ? api.colors[slot].hex : '#ffffff');
   const tintOf = (slot) => {
     const rgb = (api.colors[slot] ? api.colors[slot].rgb : '255,255,255').split(',').map(Number);
     return rgb.map((c) => Math.round(c * 0.34 + 255 * 0.66));
   };
   const colName = (slot) => `<b style="color:${colOf(slot)}">${tr('ghost.col.' + slot)}</b>`;
+  const NOTES = [523.25, 659.25, 783.99, 987.77, 1174.66]; // 記憶符文：每一個有自己的音
   const nameOf = (slot) => {
     const hp = api.players[slot];
     return hp ? hp.name : `P${slot + 1}`;
@@ -186,6 +186,8 @@ export function create(api) {
     exitHint: 0,
     ambT: 6,
     fire: null,
+    hurt: 0,
+    lampA: 0,
   };
 
   // 遊戲這邊的玩家輸入（連線、名單由平台負責）
@@ -210,6 +212,7 @@ export function create(api) {
   const smoke = []; // 黑煙（被光照到才看得到）
   const rings = [];
   const flashes = []; // 一閃即逝的光
+  const hearts = []; // 小孩被嚇到：裂開的心
 
   function buildRound(frozen) {
     const def = LEVEL_BY_ID[R.levelId] || LEVELS[0];
@@ -228,8 +231,9 @@ export function create(api) {
       p.mem = { x: p.tx, y: p.ty, chg: 0 };
       if (p.has) R.sim.setAim(hp.slot, p.tx, p.ty, true);
     }
-    parts.length = smoke.length = rings.length = flashes.length = 0;
+    parts.length = smoke.length = rings.length = flashes.length = hearts.length = 0;
     R.exitT = 0;
+    R.hurt = 0;
     R.flash = 0;
     R.flashT = 9;
     R.shake = 0;
@@ -267,6 +271,9 @@ export function create(api) {
       }
     }
     for (const k of Object.keys(S.beams)) if (!api.players[k]) R.sim.removeBeam(+k);
+    S.bots = hubPlayers()
+      .filter((hp) => hp.virtual === 'bot')
+      .map((hp) => hp.slot);
   }
 
   /* ------------------------------------------------------------------ */
@@ -364,6 +371,58 @@ export function create(api) {
       syn.tone(196, 0.4, { type: 'triangle', gain: 0.12 });
       syn.tone(185, 0.5, { type: 'triangle', gain: 0.1, delay: 0.12 });
     },
+    // 鬼往後縮、準備撲過去：吸一口氣
+    windup() {
+      if (!snd('gwind', 0.3)) return;
+      syn.noise({ dur: 0.6, type: 'bandpass', freq: 500, to: 2600, q: 3, gain: 0.16, attack: 0.4 });
+      syn.tone(180, 0.6, { type: 'sawtooth', gain: 0.05, to: 420 });
+    },
+    dash() {
+      if (!snd('dash', 0.2)) return;
+      syn.noise({ dur: 0.35, type: 'bandpass', freq: 2400, to: 400, q: 1.5, gain: 0.3 });
+    },
+    foil() {
+      if (!snd('foil', 0.2)) return;
+      syn.tone(880, 0.15, { type: 'square', gain: 0.06, to: 1760 });
+      syn.noise({ dur: 0.2, type: 'highpass', freq: 3000, gain: 0.12 });
+    },
+    heartBreak() {
+      if (!syn.ready()) return;
+      syn.tone(660, 0.18, { type: 'triangle', gain: 0.12, delay: 0.18 });
+      syn.tone(440, 0.4, { type: 'triangle', gain: 0.12, delay: 0.3, to: 330 });
+      syn.noise({ dur: 0.08, type: 'highpass', freq: 2500, gain: 0.2, delay: 0.27 });
+    },
+    candle(on) {
+      if (!snd('candle', 0.08)) return;
+      if (on) syn.noise({ dur: 0.35, type: 'lowpass', freq: 300, to: 1400, gain: 0.25 });
+      else syn.noise({ dur: 0.18, type: 'bandpass', freq: 1200, to: 500, q: 1, gain: 0.18 });
+    },
+    tick() {
+      if (!snd('tick', 0.04)) return;
+      syn.noise({ dur: 0.03, type: 'bandpass', freq: 4200, q: 8, gain: 0.18 });
+    },
+    note(j, gain = 0.13) {
+      if (!syn.ready()) return;
+      const f = NOTES[j % NOTES.length];
+      syn.tone(f, 0.7, { type: 'triangle', gain });
+      syn.tone(f * 2, 0.5, { type: 'sine', gain: gain * 0.35, delay: 0.02 });
+    },
+    buzz() {
+      if (!snd('buzz', 0.3)) return;
+      syn.tone(110, 0.45, { type: 'sawtooth', gain: 0.12 });
+      syn.tone(116, 0.45, { type: 'square', gain: 0.06 });
+    },
+    star(n) {
+      if (!snd('star', 0.05)) return;
+      const f = 880 * Math.pow(2, n / 6);
+      syn.tone(f, 0.4, { type: 'sine', gain: 0.1 });
+      syn.tone(f * 1.5, 0.3, { type: 'triangle', gain: 0.05, delay: 0.06 });
+    },
+    crack() {
+      if (!snd('crack', 0.3)) return;
+      syn.noise({ dur: 0.25, type: 'bandpass', freq: 900, q: 0.8, gain: 0.35 });
+      syn.tone(90, 0.5, { type: 'sawtooth', gain: 0.1, to: 50 });
+    },
   };
 
   /* ------------------------------------------------------------------ */
@@ -396,10 +455,19 @@ export function create(api) {
         parts.splice(i, 1);
         continue;
       }
+      if (p.soul) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        continue;
+      }
       p.vx *= 1 - dt * 2.2;
       p.vy = p.vy * (1 - dt * 2.2) + 60 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+    }
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      hearts[i].k += dt / 1.2;
+      if (hearts[i].k >= 1) hearts.splice(i, 1);
     }
     for (let i = smoke.length - 1; i >= 0; i--) {
       const p = smoke[i];
@@ -437,62 +505,113 @@ export function create(api) {
     for (const e of S.events) {
       switch (e.k) {
         case 'spawn':
-          if (R.phase === 'playing' && !e.quiet) S_.moan(e.type);
+          if (R.phase !== 'playing') break;
+          if (e.pen) {
+            // 解錯了：鬼從那裡冒出來
+            puff(e.x, e.y, 12);
+            burst(e.x, e.y, '#ff4d6d', 14, 200, 0.7, 4);
+            S_.moan(e.type);
+          } else if (!e.quiet) S_.moan(e.type);
           break;
         case 'banish': {
+          // 被光照散：亮亮的光點往外噴、一縷白色的魂往上飄
           const col = ART.GHOST_COL[e.type];
           burst(e.x, e.y, col, e.type === 'big' ? 40 : 22, e.type === 'big' ? 320 : 220, 0.9, e.type === 'big' ? 6 : 4);
           for (const sl of e.by) burst(e.x, e.y, colOf(sl), 6, 160, 0.7, 3);
+          for (let i = 0; i < (e.type === 'big' ? 3 : 1); i++) parts.push({ soul: true, x: e.x + rand(-20, 20), y: e.y, vx: rand(-15, 15), vy: -rand(70, 110), life: 1.4, max: 1.4, sz: e.type === 'bat' ? 0.6 : 1 });
           ring(e.x, e.y, '#e8f6ff', e.type === 'big' ? 200 : 110);
           lightFlash(e.x, e.y, e.type === 'big' ? 260 : 170, [190, 230, 255], 0.6, 0.35);
           S_.banish(e.type);
           for (const sl of e.by) sendTo(sl, { t: 'ev', k: 'banish', g: e.type });
           break;
         }
+        case 'wind':
+          S_.windup();
+          phones({ t: 'ev', k: 'wind' });
+          break;
+        case 'dash':
+          S_.dash();
+          break;
+        case 'foil':
+          ring(e.x, e.y, '#ffffff', 140, 0.45);
+          burst(e.x, e.y, '#e8f6ff', 14, 200, 0.6, 3);
+          S_.foil();
+          break;
         case 'scare': {
-          puff(e.x, e.y, 14);
-          ring(e.x, e.y, '#ff4d6d', 180, 0.5);
-          ring(e.x, e.y, '#ff4d6d', 300, 0.7);
-          const c = R.sim.kidC();
-          burst(c.x, c.y - 20, '#ff8fa3', 12, 160, 0.6, 3);
-          R.shake = Math.max(R.shake, 0.9);
+          // 鬼撲進小孩身上：黑煙、心裂成兩半、畫面邊緣一紅
+          puff(e.x, e.y, 18);
+          burst(e.x, e.y, '#ff3355', 10, 180, 0.5, 3);
+          hearts.push({ x: e.x, y: e.y - 70, k: 0 });
+          R.hurt = 1;
+          R.shake = Math.max(R.shake, 1);
           S_.scare();
-          toast(tr('ghost.e.scare', { n: e.hearts }), '#ff4d6d', '😱');
+          S_.heartBreak();
+          const hEl = $('gh-hearts');
+          hEl.classList.remove('hit');
+          void hEl.offsetWidth;
+          hEl.classList.add('hit');
           phones({ t: 'ev', k: 'scare', h: e.hearts });
           break;
         }
-        case 'found': {
-          const r = S.runes[e.i];
-          burst(r.x, r.y, '#ffe9a8', 16, 160, 0.8, 3);
-          ring(r.x, r.y, '#ffe9a8', 90, 0.6);
+        case 'found':
+          burst(e.x, e.y, '#ffe9a8', 16, 160, 0.8, 3);
+          ring(e.x, e.y, '#ffe9a8', 90, 0.6);
           S_.found();
-          toast(tr('ghost.e.found', { who: nameOf(e.by), e: symE(e.sym) }), '#ffe066', '🔍');
-          phones({ t: 'ev', k: 'found' });
           break;
-        }
+        case 'runeBad':
+          burst(e.x, e.y, '#ff4d6d', 24, 240, 0.8, 4);
+          ring(e.x, e.y, '#ff4d6d', 120, 0.5);
+          S_.crack();
+          phones({ t: 'ev', k: 'bad' });
+          break;
+        case 'candle':
+          if (e.on) {
+            burst(e.x, e.y, '#ffd27a', 10, 120, 0.5, 3);
+            lightFlash(e.x, e.y, 150, [255, 190, 110], 0.5, 0.4);
+          } else puff(e.x, e.y - 6, 3);
+          S_.candle(e.on);
+          break;
+        case 'grab':
+          S_.tick();
+          break;
+        case 'tick':
+          S_.tick();
+          break;
+        case 'seqFlash':
+          S_.note(e.j);
+          break;
+        case 'seqOk':
+          burst(e.x, e.y, '#ffe9a8', 18, 180, 0.7, 3);
+          ring(e.x, e.y, '#ffe9a8', 90, 0.5);
+          S_.note(e.j);
+          break;
+        case 'seqBad':
+          burst(e.x, e.y, '#ff4d6d', 18, 200, 0.7, 3);
+          S_.buzz();
+          phones({ t: 'ev', k: 'bad' });
+          break;
+        case 'star':
+          burst(e.x, e.y, '#ffe9a8', 14, 150, 0.7, 3);
+          ring(e.x, e.y, '#ffe9a8', 60, 0.45);
+          S_.star(e.n);
+          break;
+        case 'starBad':
+          burst(e.x, e.y, '#ff4d6d', 10, 140, 0.5, 3);
+          S_.buzz();
+          break;
         case 'open': {
-          const r = S.runes[e.i];
           const b = S.barriers[e.i];
-          burst(r.x, r.y, '#ffe9a8', 26, 260, 1, 4);
-          burst(b.x, b.y - 110, '#c9a2ff', 40, 300, 1.1, 5);
-          ring(b.x, b.y - 120, '#d8b8ff', 220, 0.7);
+          burst(b.x, b.y - 130, '#c9a2ff', 40, 300, 1.1, 5);
+          burst(b.x, b.y - 130, '#ffe9a8', 20, 220, 1, 4);
+          ring(b.x, b.y - 130, '#d8b8ff', 220, 0.7);
           lightFlash(b.x, b.y - 110, 300, [200, 150, 255], 0.7, 0.6);
-          lightFlash(r.x, r.y, 220, [255, 230, 150], 0.7, 0.6);
           S_.open();
-          toast(tr('ghost.e.open', { e: symE(e.sym) }), '#c9a2ff', '✨');
           phones({ t: 'ev', k: 'open' });
-          if (e.last) {
-            setTimeout(() => toast(tr('ghost.e.exit'), '#ffc83d', '🚪'), 700);
-            R.exitHint = 5;
-          }
+          if (e.last) R.exitHint = 5;
           break;
         }
         case 'blocked':
           S_.blocked();
-          toast(tr('ghost.e.blocked', { e: symE(e.sym) }), '#b98cff', '🔒');
-          break;
-        case 'resist':
-          toast(tr('ghost.e.resist', { n: e.need }), '#c77dff', '👹');
           break;
         case 'thunder':
           R.flashT = 0;
@@ -543,7 +662,9 @@ export function create(api) {
   function kidView() {
     const S = R.sim.S;
     const K = S.kid;
-    const v = { x: K.x, y: K.y, dir: K.dir, walk: K.walk, stepPh: K.stepPh, scared: K.scared, alpha: 1 };
+    // 被嚇到：跳起來
+    const hop = K.scared > 0 ? Math.sin(clamp((1.4 - K.scared) / 0.4, 0, 1) * Math.PI) * 26 : 0;
+    const v = { x: K.x, y: K.y - hop, dir: K.dir, walk: K.walk, stepPh: K.stepPh, scared: K.scared, alpha: 1 };
     if (S.cleared) {
       const ex = R.lv.exit;
       const k = clamp(R.exitT / 0.9, 0, 1);
@@ -577,6 +698,8 @@ export function create(api) {
     ctx.fillStyle = '#3a2214';
     ctx.fillRect(x0 + ex.w * k - 6, y0, 8, ex.h);
   }
+  // 解開之後：謎題的光慢慢淡掉（蠟燭、時鐘、星星留著）
+  const pzFade = (B) => (B.open ? clamp(1 - (B.openT - 1.2) / 1.5, 0, 1) : 1);
   function buildLight(t, kv, flame, sx, sy) {
     const S = R.sim.S;
     lg.setTransform(1, 0, 0, 1, 0, 0);
@@ -587,10 +710,24 @@ export function create(api) {
     for (const b of Object.values(S.beams)) if (b.on) ART.radial(lg, b.x, b.y, b.r * 1.08, tintOf(b.slot), 1);
     if (kv && flame) ART.radial(lg, flame.x, flame.y + 8, 100 + Math.sin(t * 13) * 4 + Math.sin(t * 7) * 3, [255, 175, 105], 0.6 * kv.alpha);
     for (const b of S.barriers) {
-      if (b.open && b.openT > 1.2) continue;
-      ART.radial(lg, b.x, b.y - 110, 170, [150, 90, 255], 0.28 * (b.open ? 1 - b.openT / 1.2 : 1));
+      const P = b.pz;
+      if (!(b.open && b.openT > 1.2)) ART.radial(lg, b.x, b.y - 110, 170, [150, 90, 255], 0.28 * (b.open ? 1 - b.openT / 1.2 : 1));
+      const fa = pzFade(b);
+      if (P.type === 'candles') {
+        for (const c of P.items) {
+          if (!c.on) continue;
+          const p = ART.candleTop(c, P.holder);
+          ART.radial(lg, p.x, p.y + 6, 130 + Math.sin(t * 11 + c.bx) * 5, [255, 180, 100], 0.5 + (c.fl || 0) * 0.3);
+        }
+      } else if (P.type === 'rune') {
+        for (const r of P.items) if (r.prog > 0 && fa > 0) ART.radial(lg, r.x, r.y, 130, [255, 220, 140], 0.5 * r.prog * fa);
+      } else if (P.type === 'seq' && fa > 0) {
+        for (const it of P.items) {
+          const k = Math.max(it.flash, it.lit ? 0.3 : 0);
+          if (k > 0.01) ART.radial(lg, it.x, it.y, 190, [255, 225, 150], 0.85 * k * fa);
+        }
+      }
     }
-    for (const r of S.runes) if (r.prog > 0 && !r.done) ART.radial(lg, r.x, r.y, 130, [255, 220, 140], 0.5 * r.prog);
     if (S.barriers.length && S.barriers.every((b) => b.open) && R.phase !== 'lobby') {
       const ex = R.lv.exit;
       ART.radial(lg, ex.x, ex.y - ex.h * 0.5, 170, [255, 200, 120], 0.3 + Math.sin(t * 3) * 0.07 + (S.cleared ? 0.3 : 0));
@@ -605,14 +742,73 @@ export function create(api) {
     lg.globalCompositeOperation = 'source-over';
   }
 
+  // 謎題裡會被光照到的東西（燭身、時鐘）
+  function drawPzBodies(ctx) {
+    for (const B of R.sim.S.barriers) {
+      const P = B.pz;
+      if (P.type === 'candles') for (const c of P.items) ART.drawCandleBody(ctx, c, P.holder);
+      else if (P.type === 'clock') ART.drawClock(ctx, P);
+    }
+  }
+  // 謎題裡自己會發光的東西（符文、星星、火焰、指著的進度圈）
+  function drawPzGlow(ctx, t, lobby) {
+    const S = R.sim.S;
+    const tm = R.sim.teamSlots();
+    const tcols = tm.map(colOf);
+    const dwell = (it, r) => {
+      if (it.pr > 0 && it.pk >= 0) ART.drawDwell(ctx, it.x, it.y, r, it.pr, colOf(it.pk));
+    };
+    for (const B of S.barriers) {
+      const P = B.pz;
+      const fa = pzFade(B);
+      const cur = S.cur === B.i && !B.open;
+      if (P.type === 'candles') {
+        for (const c of P.items) {
+          ART.drawCandleFlame(ctx, c, P.holder, t);
+          if (cur) dwell(c, 34);
+        }
+      } else if (P.type === 'clock') {
+        if (cur) ART.drawClockGrab(ctx, P, colOf);
+      } else if (P.type === 'stars') {
+        ART.drawSkyStars(ctx, P, t);
+        if (cur) for (const s of P.items) dwell(s, 24);
+      } else if (lobby || fa <= 0 || (!B.open && !cur)) {
+        // 符文只在輪到這道封印的時候才出現（免得跟下一道封印的符文搞混）
+        continue;
+      } else if (P.type === 'rune') {
+        for (const r of P.items) {
+          if (r.dead > 0) {
+            ART.drawRune(ctx, r, t, clamp(1 - r.dead / 1.4, 0, 1), { red: 1, crack: true });
+            continue;
+          }
+          const vis = clamp(R.sim.illum(r.x, r.y, 24) * 1.3 + R.flash * 0.8, 0, 1);
+          const gold = B.open && r.target;
+          const a = gold ? fa : Math.max(vis, r.found ? 0.22 : 0) * fa;
+          ART.drawRune(ctx, r, t, a, { prog: B.open ? 0 : r.prog, gold });
+          if (cur && r.on.length) ART.drawLamps(ctx, r.x, r.y + 68, tcols, tm.map((s) => r.on.includes(s)), t, Math.min(1, a + 0.3));
+        }
+      } else if (P.type === 'seq') {
+        for (const it of P.items) {
+          const vis = clamp(R.sim.illum(it.x, it.y, 24) * 1.3 + R.flash * 0.8, 0, 1);
+          const a = Math.max(vis, it.flash, it.lit ? 0.9 : 0, it.badT || 0) * fa;
+          ART.drawRune(ctx, it, t, a, { gold: it.lit, flash: it.flash, red: it.badT });
+          if (cur) dwell(it, 50);
+        }
+        if (cur) dwell(P.plq, 48);
+      }
+    }
+  }
+
   function render(t, dt) {
     const S = R.sim.S;
     R.shake = Math.max(0, R.shake - dt * 1.8);
+    R.hurt = Math.max(0, R.hurt - dt * 1.4);
     const sx = R.shake > 0 ? (Math.random() - 0.5) * R.shake * 16 : 0;
     const sy = R.shake > 0 ? (Math.random() - 0.5) * R.shake * 16 : 0;
     R.flashT += dt;
     R.flash = flashCurve(R.flashT);
     const lobby = R.phase === 'lobby';
+    const K = S.kid;
 
     // 1. 房間與會被照亮的東西
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -624,6 +820,7 @@ export function create(api) {
     setWorld(g, DPR, sx, sy);
     drawExitOpen(g);
     for (const b of S.barriers) ART.drawBarrierPosts(g, b);
+    drawPzBodies(g);
     const kv = kidView();
     const flame = kv ? ART.drawKid(g, kv, t) : null;
     for (const p of smoke) {
@@ -659,38 +856,44 @@ export function create(api) {
       g.fillRect(m.x, m.y, m.s, m.s);
     }
     g.globalAlpha = 1;
-    // 符文（藏在黑暗中，被照到才看得到；找到之後會留一點微光）
-    if (!lobby) {
-      for (const r of S.runes) {
-        const vis = clamp(R.sim.illum(r.x, r.y, 24) * 1.3 + R.flash * 0.8, 0, 1);
-        const a = Math.max(vis, r.done ? 0.45 : r.found ? 0.3 : 0);
-        const req = r.done ? [] : R.sim.effReq(r);
-        ART.drawRune(g, r, t, a, req.map(colOf), req.map((s) => r.on.includes(s)), r.ok ? 0.5 + Math.sin(t * 20) * 0.2 : 0);
-      }
-    }
-    for (const b of S.barriers) {
-      const r = S.runes[b.i];
-      const req = lobby || b.open ? [] : R.sim.effReq(r);
-      ART.drawBarrier(g, b, t, r, req.map(colOf), req.map((s) => r.on.includes(s)));
-    }
+    drawPzGlow(g, t, lobby);
+    for (const b of S.barriers) ART.drawBarrier(g, b, t);
     // 鬼
+    const kc = R.sim.kidC();
+    const tm = R.sim.teamSlots();
+    const tcols = tm.map(colOf);
     for (const gh of S.ghosts) {
       if (gh.born <= 0) continue;
       const fade = gh.born * gh.fade;
-      const vis = clamp(R.sim.illum(gh.x, gh.y, gh.r * 0.6) * 1.4 + R.flash, 0, 1) * fade;
+      if (gh.mode === 'dash') {
+        gh.trail = gh.trail || [];
+        gh.trail.push({ x: gh.x, y: gh.y });
+        if (gh.trail.length > 9) gh.trail.shift();
+        ART.drawDashTrail(g, gh, gh.trail);
+      }
+      // 要撲過去的鬼會現形（大家才看得到是誰嚇到小孩）
+      const strike = gh.mode === 'wind' || gh.mode === 'dash';
+      const vis = strike ? fade : clamp(R.sim.illum(gh.x, gh.y, gh.r * 0.6) * 1.4 + R.flash, 0, 1) * fade;
+      ART.drawThreat(g, gh, kc, t, fade);
       if (vis > 0.02) ART.drawGhost(g, gh, t, vis);
       if (vis < 0.95) ART.drawEyes(g, gh, t, (1 - vis) * fade);
-      ART.drawHaunt(g, gh, t, fade);
-      if (gh.hp < gh.max && vis > 0.15) ART.drawHp(g, gh, vis);
-      if (gh.resist) {
-        const need = S.teamN <= 1 ? 1 : GHOST[gh.type].need;
-        ART.drawNeedBadge(g, gh, t, need, gh.cov.map(colOf));
-      }
+      // 要所有人一起照的鬼：頭上的燈號告訴大家還差誰
+      if (gh.need > 1 && gh.cov.length && !strike) ART.drawLamps(g, gh.x, gh.y - gh.r * 1.3 - 30, tcols, tm.map((s) => gh.cov.includes(s)), t, fade);
+    }
+    // 小孩頭上的燈號：誰的光還沒照到他
+    const wantLamps = !lobby && R.phase !== 'countdown' && !S.done && K.wait < 0 && tm.length > 0;
+    R.lampA += ((wantLamps ? (K.lit ? 0.45 : 1) : 0) - R.lampA) * Math.min(1, dt * 8);
+    if (kv && R.lampA > 0.02) {
+      // 走到封印旁邊時，頭上會擋到封印上的圖：改放在腳下
+      const nb = S.cur >= 0 ? S.barriers[S.cur] : null;
+      const low = nb && !nb.open && K.s > nb.s - 170;
+      ART.drawLamps(g, kv.x, low ? kv.y + 24 : kv.y - 138, tcols, tm.map((s) => K.cov.includes(s)), t, R.lampA);
     }
     if (flame) ART.drawFlame(g, flame.x, flame.y, t, kv.alpha);
     // 火花
     g.globalCompositeOperation = 'lighter';
     for (const p of parts) {
+      if (p.soul) continue;
       g.globalAlpha = clamp(p.life / p.max, 0, 1);
       g.fillStyle = p.col;
       g.beginPath();
@@ -698,6 +901,27 @@ export function create(api) {
       g.fill();
     }
     g.globalCompositeOperation = 'source-over';
+    // 被照散的鬼：一縷白色的魂往上飄
+    for (const p of parts) {
+      if (!p.soul) continue;
+      const k = clamp(p.life / p.max, 0, 1);
+      g.save();
+      g.globalAlpha = k * 0.8;
+      g.translate(p.x + Math.sin((1 - k) * 9) * 6, p.y);
+      g.scale(p.sz, p.sz);
+      const gl = g.createRadialGradient(0, -6, 2, 0, -6, 26);
+      gl.addColorStop(0, 'rgba(235,250,255,0.7)');
+      gl.addColorStop(1, 'rgba(235,250,255,0)');
+      g.fillStyle = gl;
+      g.fillRect(-26, -32, 52, 52);
+      g.fillStyle = '#f4fbff';
+      g.beginPath();
+      g.arc(0, -8, 9, Math.PI, 0);
+      g.quadraticCurveTo(9, 8, 0, 18);
+      g.quadraticCurveTo(-9, 8, -9, -8);
+      g.fill();
+      g.restore();
+    }
     for (const rg of rings) {
       const k = 1 - rg.life / rg.max;
       g.globalAlpha = 1 - k;
@@ -708,6 +932,7 @@ export function create(api) {
       g.stroke();
     }
     g.globalAlpha = 1;
+    for (const h of hearts) ART.drawHeartBreak(g, h.x, h.y, h.k);
     // 光圈外框
     for (const b of Object.values(S.beams)) {
       if (!b.has || !api.players[b.slot]) continue;
@@ -716,24 +941,34 @@ export function create(api) {
       else if (b.active && b.bat <= 0) ART.drawDeadBeam(g, b, col, `P${b.slot + 1}`, t);
     }
 
-    // 4. 暗角
+    // 4. 暗角；小孩被嚇到時邊緣一紅
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(vigC, 0, 0);
+    if (R.hurt > 0.01) {
+      const w = cv.width, h = cv.height;
+      const rg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.7);
+      rg.addColorStop(0, 'rgba(255,20,50,0)');
+      rg.addColorStop(1, `rgba(255,20,50,${0.5 * R.hurt})`);
+      g.fillStyle = rg;
+      g.fillRect(0, 0, w, h);
+    }
   }
 
   /* ------------------------------------------------------------------ */
   /* HUD                                                                  */
   /* ------------------------------------------------------------------ */
+  // 封印：一個鎖一道（只有圖：鎖著／打開）
+  const sealEls = [];
   function buildSeals() {
     const wrap = $('gh-seals');
     const S = R.sim.S;
-    wrap.innerHTML = `<div class="gh-sh">${tr('ghost.seals')}</div>`;
-    for (const r of S.runes) {
-      const d = document.createElement('div');
-      d.className = 'gh-seal';
-      d.innerHTML = `<span class="sy">${symE(r.sym)}</span><span class="st"></span><span class="dots"></span>`;
+    wrap.innerHTML = '';
+    sealEls.length = 0;
+    for (let i = 0; i < S.barriers.length; i++) {
+      const d = document.createElement('span');
+      d.className = 'gh-lock';
       wrap.appendChild(d);
-      r.el = d;
+      sealEls.push(d);
     }
     $('gh-lvname').textContent = `${R.lv.def.icon} ${tr('ghost.lv.' + R.lv.def.id)}`;
   }
@@ -744,19 +979,14 @@ export function create(api) {
     let hh = '';
     for (let i = 0; i < KID.hearts; i++) hh += `<i class="${i < K.hearts ? 'on' : ''}">♥</i>`;
     if ($('gh-hearts').innerHTML !== hh) $('gh-hearts').innerHTML = hh;
-    for (const r of S.runes) {
-      if (!r.el) continue;
-      const st = r.done ? 'open' : r.found ? 'found' : 'hidden';
-      const cls = `gh-seal s-${st}${K.wait === r.i ? ' wait' : ''}`;
-      if (r.el.className !== cls) r.el.className = cls;
-      const stEl = r.el.querySelector('.st');
-      const txt = tr('ghost.seal.' + st);
-      if (stEl.textContent !== txt) stEl.textContent = txt;
-      const req = r.done ? [] : R.sim.effReq(r);
-      const dots = req.map((s) => `<i class="${r.on.includes(s) ? 'on' : ''}" style="--c:${colOf(s)}"></i>`).join('');
-      const dEl = r.el.querySelector('.dots');
-      if (dEl.innerHTML !== dots) dEl.innerHTML = dots;
-    }
+    S.barriers.forEach((b, i) => {
+      const d = sealEls[i];
+      if (!d) return;
+      const cls = `gh-lock${b.open ? ' open' : S.cur === i ? ' cur' : ''}${K.wait === i ? ' wait' : ''}`;
+      if (d.className !== cls) d.className = cls;
+      const ic = b.open ? '🔓' : '🔒';
+      if (d.textContent !== ic) d.textContent = ic;
+    });
     // 電量
     let bh = '';
     for (const b of Object.values(S.beams)) {
@@ -781,22 +1011,11 @@ export function create(api) {
       }
     }
   }
+  // 遊戲中只剩「誰沒電了」會用文字；鬼、封印、小孩都只用畫面上的圖表示
   function currentWarn() {
     const S = R.sim.S;
-    const K = S.kid;
-    if (S.ghosts.some((gh) => gh.haunt > 0.6)) return { cls: 'bad', html: esc(tr('ghost.w.haunt')) };
-    if (K.wait >= 0) {
-      const r = S.runes[K.wait];
-      if (!r.found) return { cls: 'warn', html: esc(tr('ghost.w.find', { e: symE(r.sym) })) };
-      const who = R.sim.effReq(r).map(colName).join(' + ');
-      return { cls: 'go', html: tr('ghost.w.light', { e: symE(r.sym), who }) };
-    }
     const empty = Object.values(S.beams).filter((b) => b.active && b.bat <= 0 && api.players[b.slot]);
     if (empty.length) return { cls: 'bad', html: tr('ghost.w.empty', { who: empty.map((b) => colName(b.slot)).join(' + ') }) };
-    const big = S.ghosts.find((gh) => gh.resist);
-    if (big) return { cls: 'bad', html: esc(tr('ghost.w.big', { n: S.teamN <= 1 ? 1 : GHOST.big.need })) };
-    if (R.exitHint > 0) return { cls: 'go', html: esc(tr('ghost.w.exit')) };
-    if (K.darkT > 2.5 && K.scared <= 0 && !S.done) return { cls: 'warn', html: esc(tr('ghost.w.dark')) };
     return null;
   }
 
@@ -845,16 +1064,13 @@ export function create(api) {
     for (const hp of hubPlayers()) {
       if (hp.virtual) continue;
       const b = S.beams[hp.slot];
-      const r = R.phase === 'playing' ? R.sim.needFor(hp.slot) : null;
       api.send(hp, {
         t: 'bat',
         v: b ? Math.round(b.bat * 100) : 100,
         on: b && b.on ? 1 : 0,
         ch: b && b.chg > 0 ? 1 : 0,
         h: S.kid.hearts,
-        need: r ? r.sym : '',
-        nf: r && r.found ? 1 : 0,
-        ok: r && r.on.includes(hp.slot) ? 1 : 0,
+        kid: b && S.kid.cov.includes(hp.slot) ? 1 : 0,
       });
     }
   }
@@ -986,7 +1202,7 @@ export function create(api) {
       b.className = 'gh-lvc' + (L.id === R.levelId ? ' on' : '');
       const bs = best[L.id];
       const stars = bs ? '★'.repeat(bs.stars) + '☆'.repeat(3 - bs.stars) : '☆☆☆';
-      b.innerHTML = `<span class="k">${i + 1}</span><span class="ic">${L.icon}</span><span class="tx"><b></b><small></small><em>${L.ghosts.map((k) => GHOST_EMOJI[k]).join('')} ${L.barriers.map((x) => symE(x.sym)).join('')}</em></span><span class="st${bs ? ' got' : ''}">${stars}</span>`;
+      b.innerHTML = `<span class="k">${i + 1}</span><span class="ic">${L.icon}</span><span class="tx"><b></b><small></small><em>${L.ghosts.map((k) => GHOST_EMOJI[k]).join('')} ${'🔒'.repeat(L.barriers.length)}</em></span><span class="st${bs ? ' got' : ''}">${stars}</span>`;
       b.querySelector('b').textContent = tr('ghost.lv.' + L.id);
       b.querySelector('small').textContent = tr('ghost.lvd.' + L.id);
       b.onclick = () => pickLevel(L.id);
@@ -1081,7 +1297,7 @@ export function create(api) {
       };
       const a1 = top((r) => r.b.st.dmg, 0.1);
       const a2 = top((r) => r.b.st.kid, 1);
-      const a3 = top((r) => r.b.st.found, 0);
+      const a3 = top((r) => r.b.st.pz, 0);
       const a4 = top((r) => r.b.st.charge, 0.05);
       if (a1) give(a1.b.slot, tr('ghost.aw.ban'));
       if (a2) give(a2.b.slot, tr('ghost.aw.kid'));
@@ -1091,7 +1307,7 @@ export function create(api) {
     $('gh-res-players').innerHTML = rows
       .map(({ b, hp }) => {
         const st = b.st;
-        const line = tr('ghost.stat', { b: st.ban, k: Math.round(st.kid), f: st.found, c: Math.round(st.charge * 100) });
+        const line = tr('ghost.stat', { b: st.ban, k: Math.round(st.kid), f: st.pz, c: Math.round(st.charge * 100) });
         return `<div class="res-row" style="--c:${hp.col.hex}"><div class="pn">P${hp.slot + 1}</div><div><div class="nm">${esc(hp.name)} <small>🔦 ${tr('ghost.col.' + hp.slot)}</small></div><div class="stats">${esc(line)}</div></div><div class="aw">${(awards[hp.slot] || []).join('<br>')}</div></div>`;
       })
       .join('');
@@ -1143,7 +1359,14 @@ export function create(api) {
       if (S.ghosts.some((gh) => gh.frozen)) S_.zap();
       const danger = S.ghosts.reduce((m, gh) => Math.max(m, gh.haunt || 0), 0);
       if (danger > 0.55) S_.heart(danger);
-      for (const r of S.runes) if (r.ok) S_.runeTick(r.prog);
+      const nAll = R.sim.needAll();
+      for (const b of S.barriers) {
+        if (b.open) continue;
+        const P = b.pz;
+        if (P.type === 'rune') {
+          for (const r of P.items) if (r.prog > 0 && r.on.length >= nAll) S_.runeTick(r.prog);
+        } else if (P.ok > 0) S_.runeTick(Math.min(1, P.ok / 0.6));
+      }
       R.exitHint = Math.max(0, R.exitHint - dt);
       if (S.done) {
         setPhase('ending');

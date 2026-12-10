@@ -62,18 +62,21 @@ html[data-lang="en"] .g-ghost .title .t2 { font-family: var(--display); font-sty
   font-family: var(--display); font-size: clamp(28px, 3vw, 48px); color: #fff;
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
 }
-.gh-seals { display: flex; flex-direction: column; gap: 5px; min-width: 170px; }
-.gh-sh { font-size: 11px; letter-spacing: 0.2em; color: var(--faint); font-weight: 900; text-transform: uppercase; }
-.gh-seal { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; padding: 3px 6px; border-radius: 10px; }
-.gh-seal .sy { font-size: 20px; text-align: center; }
-.gh-seal .st { color: var(--dim); }
-.gh-seal .dots { display: flex; gap: 4px; }
-.gh-seal .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c); }
-.gh-seal .dots i.on { background: var(--c); box-shadow: 0 0 8px var(--c); }
-.gh-seal.s-found .st { color: #ffe066; }
-.gh-seal.s-open { opacity: 0.55; }
-.gh-seal.s-open .st { color: #9dffc4; }
-.gh-seal.wait { background: rgba(170, 110, 255, 0.2); box-shadow: inset 0 0 0 1.5px rgba(200, 150, 255, 0.7); }
+.gh-seals { display: flex; gap: 6px; align-items: center; }
+.gh-lock { font-size: clamp(22px, 2vw, 30px); line-height: 1; padding: 4px 6px; border-radius: 12px; opacity: 0.45; filter: grayscale(0.6); transition: opacity 0.3s, filter 0.3s; }
+.gh-lock.cur { opacity: 1; filter: none; }
+.gh-lock.wait { background: rgba(170, 110, 255, 0.22); box-shadow: inset 0 0 0 1.5px rgba(200, 150, 255, 0.75); animation: gh-lockp 1.2s ease-in-out infinite; }
+.gh-lock.open { opacity: 0.8; filter: none; }
+@keyframes gh-lockp { 50% { transform: scale(1.12); } }
+.gh-hearts.hit { animation: gh-hit 0.6s ease-out; }
+@keyframes gh-hit {
+  0% { transform: translateX(0) scale(1); }
+  15% { transform: translateX(-8px) scale(1.25); }
+  30% { transform: translateX(8px) scale(1.15); }
+  45% { transform: translateX(-5px); }
+  60% { transform: translateX(4px); }
+  100% { transform: none; }
+}
 
 .gh-warn {
   position: absolute; left: 50%; top: 11vh; transform: translateX(-50%);

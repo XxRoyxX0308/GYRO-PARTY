@@ -1,6 +1,5 @@
 /* 鬼屋手電筒 — 手機控制器：直拿，頂端指著電視＝手電筒；用力搖手機＝充電 */
 import './lang.js';
-import { SYM_EMOJI } from './levels.js';
 
 const { t } = window.I18N;
 const D2R = Math.PI / 180;
@@ -29,7 +28,6 @@ export function create(api) {
       <div class="ghp-me-t"><small>${t('ghost.p.your')}</small><b id="ghp-col"></b><span id="ghp-phase"></span></div>
       <div class="ghp-kid" id="ghp-kid"></div>
     </div>
-    <div class="ghp-need hidden" id="ghp-need"></div>
     <div class="ghp-batw">
       <div class="ghp-bat" id="ghp-bat">
         <div class="ghp-cell"><div class="ghp-fill" id="ghp-fill"></div><b id="ghp-pct">100%</b></div>
@@ -78,7 +76,7 @@ export function create(api) {
   let lastSend = 0;
   let sendTimer = null;
   let aimQueued = false;
-  let bat = 100, hearts = 3, need = '', needFound = 0, needOk = 0, chgUntil = 0;
+  let bat = 100, hearts = 3, onKid = 0, chgUntil = 0;
   let resultText = '', cleared = false;
   const timers = [];
 
@@ -272,16 +270,9 @@ export function create(api) {
     el.className = 'ghp-btxt' + (charging ? ' chg' : phase === 'playing' && v < 20 ? ' bad' : '');
   }
   timers.push(setInterval(renderBat, 120));
-  function renderNeed() {
-    const el = $('ghp-need');
-    if (!need || phase !== 'playing') {
-      el.className = 'ghp-need hidden';
-      return;
-    }
-    const e = SYM_EMOJI[need] || '✦';
-    const name = t('ghost.sym.' + need);
-    el.className = 'ghp-need ' + (needOk ? 'ok' : needFound ? 'go' : 'find');
-    el.textContent = needOk ? t('ghost.p.needOk') : needFound ? t('ghost.p.needLight', { e, name }) : t('ghost.p.needFind', { e, name });
+  // 你的光有沒有照在小孩身上（只用圖：小孩那一格會亮起你的顏色）
+  function renderOnKid() {
+    $('ghp-kid').classList.toggle('lit', !!onKid && phase === 'playing');
   }
   function renderPhase() {
     const ph = $('ghp-phase');
@@ -294,7 +285,7 @@ export function create(api) {
     $('ghp-next').classList.toggle('hidden', !(phase === 'results' && cleared));
     $('ghp-kid').classList.toggle('hidden', phase === 'lobby');
     root.querySelector('.ghp-rc span').textContent = phase === 'lobby' ? t('ghost.p.lobby') : t('ghost.p.aimTip');
-    renderNeed();
+    renderOnKid();
     renderBat();
   }
 
@@ -307,7 +298,7 @@ export function create(api) {
           resultText = '';
           needRecenter = true; // 每局開始自動置中
           hearts = 3;
-          need = '';
+          onKid = 0;
           api.vibrate(40);
         }
         if (phase === 'playing') api.vibrate(120);
@@ -328,15 +319,8 @@ export function create(api) {
           hearts = m.h | 0;
           renderKid();
         }
-        const nd = typeof m.need === 'string' ? m.need.replace(/[^a-z]/g, '') : '';
-        if (nd && nd !== need && phase === 'playing') {
-          api.vibrate([60, 40, 60, 40, 200]);
-          api.flash('gold');
-        }
-        need = nd;
-        needFound = m.nf ? 1 : 0;
-        needOk = m.ok ? 1 : 0;
-        renderNeed();
+        onKid = m.kid ? 1 : 0;
+        renderOnKid();
         break;
       }
       case 'ev':
@@ -347,6 +331,12 @@ export function create(api) {
           case 'scare':
             api.vibrate([300, 80, 200]);
             api.flash('bomb');
+            break;
+          case 'wind':
+            api.vibrate(35);
+            break;
+          case 'bad':
+            api.vibrate([70, 40, 70]);
             break;
           case 'found':
             api.vibrate([30, 30, 30]);

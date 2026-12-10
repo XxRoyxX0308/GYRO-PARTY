@@ -2,15 +2,18 @@
  *
  * 世界座標固定 1600 × 900（16:9），畫面會等比縮放置中。
  * 房子是「剖面圖」：小孩沿著 path（折線）走，水平段＝地板，斜的段＝樓梯。
- * barriers：擋在路上的封印（seg＝在 path 第幾段，x＝位置）；
- * runes：藏在黑暗裡的符文（同一個 sym 打開同一個封印）。
+ * barriers：擋在路上的封印（seg＝在 path 第幾段，x＝位置），每一道都是一個謎題（pz），規則見 sim.js：
+ *   rune    { items: [{ sym, x, y, target }] }            牆上的符文，target 是對的那一個
+ *   candles { holder, items: [[x, y]], start, want }      蠟燭（x, y＝燭台底部）；start／want：一開始／要亮哪幾根
+ *   clock   { x, y, R, start: [時, 分], want: [時, 分] }   牆上的鐘；0 ～ 11＝指到幾點鐘的位置
+ *   seq     { items: [{ sym, x, y }], order }             會照順序亮起來的符文
+ *   stars   { items: [[x, y]], shape }                    夜空裡的星星；shape＝要連成的星座（照順序）
  */
 export const VW = 1600;
 export const VH = 900;
 
-export const SYMS = ['moon', 'eye', 'star', 'spiral', 'key'];
-export const SYM_EMOJI = { moon: '🌙', eye: '👁️', star: '⭐', spiral: '🌀', key: '🗝️' };
 export const GHOST_EMOJI = { wisp: '👻', bat: '🦇', big: '👹' };
+export const PZ_EMOJI = { rune: '🔮', candles: '🕯️', clock: '🕰️', seq: '💡', stars: '✨' };
 
 const SIDE_WALLS = [
   { x: 0, y: 0, w: 40, h: 900 },
@@ -47,8 +50,20 @@ export const LEVELS = [
       { k: 'web', x: 1560, y: 40, c: 'tr', s: 95 },
     ],
     path: [[130, 800], [1450, 800]],
-    barriers: [{ seg: 0, x: 820, sym: 'moon', need: 2 }],
-    runes: [{ sym: 'moon', x: 1090, y: 330 }],
+    barriers: [
+      {
+        seg: 0,
+        x: 820,
+        pz: {
+          type: 'rune',
+          items: [
+            { sym: 'moon', x: 1090, y: 330, target: 1 },
+            { sym: 'star', x: 330, y: 570 },
+            { sym: 'eye', x: 1455, y: 420 },
+          ],
+        },
+      },
+    ],
     spawns: [[-60, 300], [1660, 260], [760, -60], [245, 320], [1255, 320], [-60, 640], [1660, 600]],
     waves: { mix: { wisp: 1 }, gap: [6.5, 4.6], max: 3, first: 3.5 },
   },
@@ -93,12 +108,22 @@ export const LEVELS = [
     ],
     path: [[130, 820], [650, 820], [1000, 440], [1450, 440]],
     barriers: [
-      { seg: 0, x: 430, sym: 'eye', need: 2 },
-      { seg: 2, x: 1240, sym: 'star', need: 2 },
-    ],
-    runes: [
-      { sym: 'eye', x: 1262, y: 540 },
-      { sym: 'star', x: 185, y: 165 },
+      { seg: 0, x: 430, pz: { type: 'candles', holder: 'sconce', items: [[580, 410], [700, 410], [820, 410], [940, 410]], start: [0, 1, 0, 0], want: [1, 0, 1, 1] } },
+      {
+        seg: 2,
+        x: 1240,
+        pz: {
+          type: 'seq',
+          items: [
+            { sym: 'moon', x: 185, y: 165 },
+            { sym: 'eye', x: 1262, y: 600 },
+            { sym: 'star', x: 800, y: 545 },
+            { sym: 'spiral', x: 1085, y: 180 },
+            { sym: 'key', x: 590, y: 545 },
+          ],
+          order: [1, 0, 3],
+        },
+      },
     ],
     spawns: [[-60, 200], [-60, 620], [1660, 240], [1660, 640], [625, 200], [1390, 190], [380, -60], [1250, -60]],
     waves: { mix: { wisp: 0.62, bat: 0.38 }, gap: [6, 4], max: 5, first: 3 },
@@ -108,7 +133,7 @@ export const LEVELS = [
   {
     id: 'dining',
     icon: '🍷',
-    par: 80,
+    par: 90,
     ambient: [38, 24, 42],
     thunder: true,
     ghosts: ['wisp', 'bat', 'big'],
@@ -133,7 +158,7 @@ export const LEVELS = [
       { k: 'portrait', x: 620, y: 140, w: 170, h: 220, sub: 'man' },
       { k: 'chandelier', x: 880, y: 40, drop: 160 },
       { k: 'chandelier', x: 1260, y: 40, drop: 160 },
-      { k: 'dtable', x: 1180, y: 820, w: 460 },
+      { k: 'dtable', x: 1180, y: 820, w: 460, bare: true },
       { k: 'door', x: 1482, y: 820, w: 76, h: 190, exit: true },
       { k: 'web', x: 40, y: 40, c: 'tl', s: 100 },
       { k: 'web', x: 1560, y: 40, c: 'tr', s: 130 },
@@ -141,12 +166,8 @@ export const LEVELS = [
     ],
     path: [[120, 420], [520, 420], [880, 820], [1450, 820]],
     barriers: [
-      { seg: 0, x: 330, sym: 'spiral', need: 2 },
-      { seg: 2, x: 1130, sym: 'key', need: 2 },
-    ],
-    runes: [
-      { sym: 'spiral', x: 1240, y: 470 },
-      { sym: 'key', x: 92, y: 600 },
+      { seg: 0, x: 330, pz: { type: 'candles', holder: 'table', items: [[1000, 742], [1090, 742], [1180, 742], [1270, 742], [1360, 742]], start: [0, 1, 1, 0, 0], want: [1, 0, 1, 0, 1] } },
+      { seg: 2, x: 930, pz: { type: 'clock', x: 1260, y: 335, R: 62, start: [0, 0], want: [3, 7] } },
     ],
     spawns: [[-60, 240], [1660, 200], [1660, 620], [1070, 230], [1450, 230], [260, 730], [880, -60], [-60, 700]],
     waves: { mix: { wisp: 0.5, bat: 0.22, big: 0.28 }, gap: [6, 3.8], max: 6, first: 3, bigMax: 2 },
@@ -156,7 +177,7 @@ export const LEVELS = [
   {
     id: 'attic',
     icon: '🌕',
-    par: 150,
+    par: 170,
     ambient: [30, 30, 56],
     thunder: true,
     sky: true,
@@ -202,14 +223,44 @@ export const LEVELS = [
     ],
     path: [[120, 850], [1450, 850], [1200, 590], [220, 590], [470, 330], [1110, 330]],
     barriers: [
-      { seg: 0, x: 720, sym: 'moon', need: 2 },
-      { seg: 2, x: 700, sym: 'eye', need: 2 },
-      { seg: 4, x: 830, sym: 'star', need: 3 },
-    ],
-    runes: [
-      { sym: 'moon', x: 935, y: 432 },
-      { sym: 'eye', x: 1508, y: 700 },
-      { sym: 'star', x: 1420, y: 112 },
+      {
+        seg: 0,
+        x: 720,
+        pz: {
+          type: 'rune',
+          items: [
+            { sym: 'key', x: 1385, y: 640, target: 1 },
+            { sym: 'moon', x: 935, y: 430 },
+            { sym: 'eye', x: 190, y: 700 },
+            { sym: 'star', x: 1500, y: 445 },
+          ],
+        },
+      },
+      {
+        seg: 2,
+        x: 700,
+        pz: {
+          type: 'seq',
+          items: [
+            { sym: 'moon', x: 300, y: 440 },
+            { sym: 'eye', x: 860, y: 720 },
+            { sym: 'star', x: 1480, y: 530 },
+            { sym: 'spiral', x: 960, y: 232 },
+            { sym: 'key', x: 160, y: 470 },
+          ],
+          order: [1, 3, 0, 2],
+        },
+      },
+      {
+        seg: 4,
+        x: 700,
+        pz: {
+          type: 'stars',
+          // 0 ～ 3：右邊夜空的星座；4 ～ 7：左邊左右相反的假星座；8、9：零散的星星
+          items: [[1180, 110], [1290, 188], [1390, 100], [1510, 250], [470, 100], [375, 162], [285, 58], [150, 250], [560, 40], [1080, 45]],
+          shape: [0, 1, 2, 3],
+        },
+      },
     ],
     spawns: [[200, -60], [1400, -60], [-60, 200], [1660, 180], [-60, 720], [1660, 740], [800, 200], [-60, 470], [1660, 470]],
     waves: { mix: { wisp: 0.42, bat: 0.3, big: 0.28 }, gap: [5.4, 3.2], max: 7, first: 3, bigMax: 2 },
@@ -280,15 +331,11 @@ export function compileLevel(def) {
   const barriers = def.barriers.map((b, i) => {
     const sb = sAtX(b.seg, b.x);
     const p = at(sb);
-    return { i, sym: b.sym, need: b.need || 2, s: sb, x: p.x, y: p.y };
-  });
-  const runes = def.barriers.map((b) => {
-    const r = def.runes.find((q) => q.sym === b.sym);
-    return { sym: b.sym, x: r.x, y: r.y };
+    return { i, pz: b.pz, s: sb, x: p.x, y: p.y };
   });
   const last = pts[pts.length - 1];
   const exitProp = def.props.find((p) => p.k === 'door' && p.exit);
   const exit = exitProp ? { x: exitProp.x + exitProp.w / 2, y: exitProp.y, w: exitProp.w, h: exitProp.h, x0: exitProp.x } : { x: last.x + 40, y: last.y, w: 70, h: 180, x0: last.x + 5 };
 
-  return { def, id: def.id, pts, segs, total, at, sAtX, barriers, runes, exit, start: pts[0], end: last };
+  return { def, id: def.id, pts, segs, total, at, sAtX, barriers, exit, start: pts[0], end: last };
 }
