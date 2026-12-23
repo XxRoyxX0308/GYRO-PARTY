@@ -4,7 +4,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { ARENA } from './tracks.js';
-import { envTexture, rbox, ball, cylZ, lathe, pipe, mergeGeos } from './meshkit.js';
+import { envTexture, rbox, ball, box, caster, cylZ, lathe, pipe, mergeGeos, simplify, withDetail } from './meshkit.js';
 import * as PR from './props.js';
 
 // 場景裡的文字（看板、標誌）跟著主畫面的語言
@@ -240,21 +240,40 @@ function instanced(geo, mat, list) {
 
 /*
  * 效能：整片樹林是一個 InstancedMesh，看不到的那一半也會畫。
- * 場景建好後依位置切成一塊一塊，視野外的整塊跳過；小東西（草、花、石頭）太遠也不畫。
- * 回傳 lod(x, z)：每個分割畫面畫之前，用自己的位置更新一次
+ * 場景建好後依位置切成一塊一塊，視野外的整塊跳過；遠的換成簡化過的模型，小東西太遠就不畫。
+ * 回傳 lod(x, z, k)：每個分割畫面畫之前，用自己的位置更新一次（k = 距離倍率，畫面越小看得越近）
  */
-function chunkInstances(scene, cell = 150) {
+// 遠看用的簡化模型：從粗的試起，留大約 110 個三角形（太粗的話細長的樹幹會不見）
+function farModel(geo, tris, want = 110) {
+  let g = geo;
+  for (const f of [0.34, 0.27, 0.21, 0.16, 0.12]) {
+    g = simplify(geo, geo.boundingSphere.radius * f);
+    if (g.index.count / 3 >= Math.min(want, tris * 0.4)) break;
+  }
+  return g;
+}
+function chunkInstances(scene, fogFar) {
   const all = [];
   scene.traverse((o) => o.isInstancedMesh && !o.userData.whole && all.push(o));
-  const lod = [];
+  const lod = [], blocks = new Map(); // blocks：一區 → { near: [近看的], parts: 遠看要合併的零件 }
   const m = new THREE.Matrix4(), c = new THREE.Color(), s = new THREE.Vector3();
   for (const im of all) {
     if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
-    im.getMatrixAt(0, m);
-    const size = im.geometry.boundingSphere.radius * s.setFromMatrixScale(m).x;
-    const far = size < 1.6 ? 170 : size < 3.2 ? 380 : 0;
+    let size = 0;
+    for (let i = 0; i < Math.min(im.count, 12); i++) {
+      im.getMatrixAt(i, m);
+      size = Math.max(size, im.geometry.boundingSphere.radius * s.setFromMatrixScale(m).x);
+    }
+    const far = Math.min(size < 0.9 ? 110 : size < 1.8 ? 170 : size < 3.2 ? 340 : 1e9, fogFar);
     const tris = (im.geometry.index ? im.geometry.index.count : im.geometry.attributes.position.count) / 3;
-    if (!far && im.count * tris < 4000) continue;
+    const M = im.material;
+    // 只有頂點顏色、不透明的大東西（樹、岩石、浮島）：遠看時跟同一區的其他東西合併成一塊
+    const plain = far === fogFar && M.isMeshLambertMaterial && M.vertexColors && !M.map && !M.transparent && !M.flatShading && im.geometry.attributes.color && size < 20;
+    // 切多大塊：面數少的不用切太細，不然次數反而變多
+    const cell = plain ? 100 : size > 20 ? 320 : tris < 40 ? 220 : 130;
+    if (!plain && far === fogFar && im.count * tris < 1500) continue;
+    if (size > 20 && tris > 400 && im.geometry.attributes.color) im.geometry = farModel(im.geometry, tris, 420); // 很大的雲、岩石：本來就都在遠處
+    const low = plain && tris > 90 ? farModel(im.geometry, tris) : im.geometry;
     const cells = new Map();
     for (let i = 0; i < im.count; i++) {
       im.getMatrixAt(i, m);
@@ -262,8 +281,10 @@ function chunkInstances(scene, cell = 150) {
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(i);
     }
-    for (const ids of cells.values()) {
-      const n = new THREE.InstancedMesh(im.geometry, im.material, ids.length);
+    for (const [key, ids] of cells) {
+      const n = new THREE.InstancedMesh(im.geometry, M, ids.length);
+      const bk = plain ? [key, M.side, M.emissive.getHex()].join() : '';
+      if (plain && !blocks.has(bk)) blocks.set(bk, { near: [], parts: [], mat: M });
       ids.forEach((i, k) => {
         im.getMatrixAt(i, m);
         n.setMatrixAt(k, m);
@@ -271,21 +292,88 @@ function chunkInstances(scene, cell = 150) {
           im.getColorAt(i, c);
           n.setColorAt(k, c);
         }
+        if (plain) blocks.get(bk).parts.push({ geo: low, m: m.clone(), tint: im.instanceColor ? c.clone() : null });
       });
       n.renderOrder = im.renderOrder;
       n.castShadow = im.castShadow;
       n.receiveShadow = im.receiveShadow;
       n.computeBoundingSphere();
       im.parent.add(n);
-      const b = n.boundingSphere;
-      if (far) lod.push({ n, x: b.center.x, z: b.center.z, r: far + b.radius });
+      if (plain) blocks.get(bk).near.push(n);
+      else lod.push({ n, x: n.boundingSphere.center.x, z: n.boundingSphere.center.z, b: n.boundingSphere.radius, far });
     }
     im.removeFromParent();
     im.dispose();
   }
-  return (x, z) => {
-    for (const l of lod) l.n.visible = (l.x - x) ** 2 + (l.z - z) ** 2 < l.r * l.r;
+  const far = [];
+  for (const B of blocks.values()) {
+    const g = mergeGeos(B.parts);
+    // 每一棵自己的染色乘進頂點顏色
+    const C = g.attributes.color;
+    let v = 0;
+    for (const p of B.parts) {
+      const cnt = p.geo.attributes.position.count;
+      if (p.tint) for (let i = v; i < v + cnt; i++) C.setXYZ(i, C.getX(i) * p.tint.r, C.getY(i) * p.tint.g, C.getZ(i) * p.tint.b);
+      v += cnt;
+    }
+    g.deleteAttribute('uv');
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, B.mat);
+    scene.add(mesh);
+    const b = g.boundingSphere;
+    far.push({ mesh, near: B.near, x: b.center.x, z: b.center.z, b: b.radius });
+  }
+  return (x, z, k) => {
+    for (const l of lod) l.n.visible = Math.hypot(l.x - x, l.z - z) - l.b < l.far * k;
+    for (const l of far) {
+      const near = Math.hypot(l.x - x, l.z - z) - l.b < 32 * k;
+      l.mesh.visible = !near;
+      for (const n of l.near) n.visible = near;
+    }
   };
+}
+// 不會動的零碎物件：同一個材質、同一區的併成一塊
+function batch(scene, list, cell = 130) {
+  const by = new Map(), v = new THREE.Vector3();
+  for (const root of list) {
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.castShadow || Array.isArray(o.material)) return;
+      v.setFromMatrixPosition(o.matrixWorld);
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      v.add(o.geometry.boundingSphere.center);
+      const key = `${o.material.uuid},${o.renderOrder},${Math.floor(v.x / cell)},${Math.floor(v.z / cell)}`;
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(o);
+    });
+  }
+  for (const l of by.values()) {
+    if (l.length < 2) continue;
+    const m = new THREE.Mesh(mergeGeos(l.map((o) => ({ geo: o.geometry, m: o.matrixWorld.clone() }))), l[0].material);
+    m.renderOrder = l[0].renderOrder;
+    scene.add(m);
+    for (const o of l) o.removeFromParent();
+  }
+}
+// 一整張大網格切成 n×n 塊（頂點共用），鏡頭外的就不用畫
+function chunkGrid(geo, nx, nz, n) {
+  const src = geo.index.array, out = [], w = Math.ceil(nx / n), h = Math.ceil(nz / n);
+  geo.computeBoundingBox();
+  for (let J = 0; J < nz; J += h) for (let I = 0; I < nx; I += w) {
+    const idx = [];
+    for (let j = J; j < Math.min(nz, J + h); j++) {
+      const a = (j * nx + I) * 6, b = (j * nx + Math.min(nx, I + w)) * 6;
+      for (let q = a; q < b; q++) idx.push(src[q]);
+    }
+    const g = new THREE.BufferGeometry(), box3 = new THREE.Box3(), v = new THREE.Vector3();
+    for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(idx);
+    for (const q of idx) box3.expandByPoint(v.fromBufferAttribute(geo.attributes.position, q));
+    g.boundingBox = box3;
+    g.boundingSphere = box3.getBoundingSphere(new THREE.Sphere());
+    out.push(g);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -608,15 +696,27 @@ function glowTexture() {
 /* ------------------------------------------------------------------ */
 /* 燈光                                                                 */
 /* ------------------------------------------------------------------ */
+/* 天空：一顆跟著鏡頭走的大球，最後才畫，被路和山擋住的地方就不用算（scene.background 是第一個畫整個畫面） */
+function skyDome(tex) {
+  const g = new THREE.SphereGeometry(1, 40, 20).scale(-1, 1, 1), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 0.5);
+  tex.wrapS = THREE.RepeatWrapping;
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false }));
+  m.frustumCulled = false;
+  m.renderOrder = 3;
+  m.onBeforeRender = (r, s, cam) => {
+    m.matrixWorld.makeScale(cam.far * 0.95, cam.far * 0.95, cam.far * 0.95).setPosition(cam.position);
+  };
+  return m;
+}
 function trackLights(scene, th) {
-  scene.background = skyTexture(th.sky, th.fog);
-  scene.background.mapping = THREE.EquirectangularReflectionMapping;
+  scene.add(skyDome(skyTexture(th.sky, th.fog)));
   scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
   scene.add(new THREE.HemisphereLight(th.hemi[0], th.hemi[1], th.hemi[2]));
   const sun = new THREE.DirectionalLight(th.sun[0], th.sun[1]);
   const dir = new THREE.Vector3(...th.sky.sun).normalize();
   if (dir.y < 0.45) dir.setY(0.45).normalize(); // 太陽太低影子會拉得很長
-  return shadowSun(scene, sun, dir, 30, 1536);
+  return shadowSun(scene, sun, dir, 26, 1024);
 }
 /*
  * 只算車子附近一小塊的陰影（half = 半徑），每個分割畫面畫之前先 aim 到自己的車
@@ -651,7 +751,7 @@ function receiveAll(scene) {
   scene.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh) return;
     const ms = Array.isArray(o.material) ? o.material : [o.material];
-    if (ms.every((m) => !m.transparent && (m.isMeshLambertMaterial || m.isMeshStandardMaterial))) o.receiveShadow = true;
+    if (ms.every((m) => !m.transparent && (m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial))) o.receiveShadow = true;
   });
 }
 // 車漆、鍍鉻、玻璃反射用的環境（跟著主題的天空走）
@@ -871,7 +971,11 @@ function makeTerrain(paths, RI, def, bounds) {
 /* ------------------------------------------------------------------ */
 /* 建立賽道場景                                                           */
 /* ------------------------------------------------------------------ */
-export function buildTrackScene(T) {
+// 分割畫面最多要畫 4 次，景物的圓形、曲面做粗一點
+export const buildTrackScene = (T) => withDetail(0.6, () => trackScene(T));
+export const buildArenaScene = () => withDetail(0.6, arenaScene);
+
+function trackScene(T) {
   const def = T.def;
   const th = THEMES[def.theme] || THEMES.grass;
   const scene = new THREE.Scene();
@@ -934,6 +1038,7 @@ export function buildTrackScene(T) {
   /* ---------- 橋墩 ---------- */
   if (!floating) buildPiers(scene, paths, elev, th, RI, groundAt, liq);
 
+  const from = scene.children.length;
   /* ---------- 捷徑入口標示 ---------- */
   buildShortcutMarks(scene, T, th);
 
@@ -952,6 +1057,8 @@ export function buildTrackScene(T) {
     jumpMarks(scene, T);
   }
 
+  batch(scene, scene.children.slice(from));
+
   /* ---------- 風景 ---------- */
   const ctx = { scene, env, T, paths, RI, terrain, th, def, rnd, anim, bounds, cx, cz, radius, minY, maxY, groundAt, liq, elev };
   if (hasGround) {
@@ -963,7 +1070,7 @@ export function buildTrackScene(T) {
   if (th.mount && (hasGround || liq)) mountainRing(scene, th, cx, cz, radius + 780, hasGround ? terrain.baseY - 4 : liq.y - 2, seeded(T.n));
 
   receiveAll(scene);
-  const lod = chunkInstances(scene);
+  const lod = chunkInstances(scene, th.fogFar);
 
   // 小地圖用的路線
   const mapPts = [];
@@ -978,10 +1085,10 @@ export function buildTrackScene(T) {
   return {
     scene,
     env,
-    // 畫每個分割畫面之前呼叫：陰影與遠近細節以這個位置為中心
-    aimSun(x, y, z) {
+    // 畫每個分割畫面之前呼叫：陰影與遠近細節以這個位置為中心，k = 距離倍率
+    aimSun(x, y, z, k = 1) {
       aimSun(x, y, z);
-      lod(x, z);
+      lod(x, z, k);
     },
     theme: th,
     gates,
@@ -1004,7 +1111,7 @@ export function buildTrackScene(T) {
 function disposeScene(scene) {
   const texKeys = ['map', 'emissiveMap', 'alphaMap', 'normalMap', 'roughnessMap'];
   scene.traverse((o) => {
-    if (o.isInstancedMesh) o.dispose();
+    if (o.isInstancedMesh || o.isLight) o.dispose(); // 燈的影子貼圖也要清
     if (o.geometry) o.geometry.dispose();
     const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of ms) {
@@ -1013,7 +1120,6 @@ function disposeScene(scene) {
       m.dispose();
     }
   });
-  if (scene.background && scene.background.isTexture) scene.background.dispose();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1108,12 +1214,16 @@ function buildTerrainMesh(scene, T, RI, terrain, th, def, b) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: noiseTexture(def.theme.length * 13) });
-  const mesh = new THREE.Mesh(geo, mat);
-  scene.add(mesh);
+  for (const g of chunkGrid(geo, nx, nz, 6)) {
+    const m = new THREE.Mesh(g, mat);
+    m.renderOrder = 1; // 最後畫，被擋住的地方就不用算
+    scene.add(m);
+  }
   // 遠景地面
   const far = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshLambertMaterial({ color: G.far }));
   far.rotation.x = -Math.PI / 2;
   far.position.set((b.minx + b.maxx) / 2, farY - 0.3, (b.minz + b.maxz) / 2);
+  far.renderOrder = 2;
   scene.add(far);
 }
 
@@ -1138,7 +1248,7 @@ function buildLiquid(scene, liq, def, anim, cx, cz) {
       }
     });
     tex.repeat.set(220, 220);
-    mat = new THREE.MeshStandardMaterial({ color: 0x2aa3c9, map: tex, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.82 });
+    mat = new THREE.MeshPhongMaterial({ color: 0x2aa3c9, map: tex, specular: 0x777777, shininess: 70, transparent: true, opacity: 0.82 });
   } else if (liq.kind === 'lava') {
     // 暗色的冷卻岩殼 + 發光的熔岩裂縫（四邊可以無縫接起來）
     tex = canvasTex(512, 512, (g, w, h) => {
@@ -1202,7 +1312,7 @@ function buildLiquid(scene, liq, def, anim, cx, cz) {
       }
     });
     tex.repeat.set(5, 5);
-    mat = new THREE.MeshStandardMaterial({ color: 0xbfe2f4, map: tex, roughness: 0.18, metalness: 0.1 });
+    mat = new THREE.MeshPhongMaterial({ color: 0xbfe2f4, map: tex, specular: 0x666666, shininess: 50 });
   }
   const meshes = [];
   if (liq.sea) {
@@ -1242,17 +1352,17 @@ function buildLiquid(scene, liq, def, anim, cx, cz) {
 function buildRoads(scene, paths, elev, th, def, RI, anim) {
   const T = paths[0];
   const floating = def.theme === 'sky';
-  const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture(th.road, false), roughness: 0.88, vertexColors: true });
-  const altMat = new THREE.MeshStandardMaterial({ map: roadTexture(th.alt || th.road, true), roughness: 0.92, vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
-  const deckMat = new THREE.MeshStandardMaterial({ color: th.deck, roughness: 0.85, side: THREE.DoubleSide });
-  const deckUnder = new THREE.MeshStandardMaterial({ color: col3(th.deck).multiplyScalar(0.62), roughness: 0.95, side: THREE.DoubleSide });
-  const shoulderMat = new THREE.MeshStandardMaterial({ color: col3(th.deck).multiplyScalar(0.9), roughness: 0.9 });
-  const curbMat = new THREE.MeshStandardMaterial({ map: curbTexture(th.road.curb), roughness: 0.7 });
-  const armcoMat = new THREE.MeshStandardMaterial({ map: armcoTexture(), roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide });
-  const concMat = new THREE.MeshStandardMaterial({ map: concreteTexture(th.accent, true), roughness: 0.85 });
-  const railMat = new THREE.MeshStandardMaterial({ color: th.bridgeRail, roughness: 0.4, metalness: 0.5 });
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.6 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTexture(th.road, false), vertexColors: true });
+  const altMat = new THREE.MeshLambertMaterial({ map: roadTexture(th.alt || th.road, true), vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const deckMat = new THREE.MeshLambertMaterial({ color: th.deck, side: THREE.DoubleSide });
+  const deckUnder = new THREE.MeshLambertMaterial({ color: col3(th.deck).multiplyScalar(0.62), side: THREE.DoubleSide });
+  const shoulderMat = new THREE.MeshLambertMaterial({ color: col3(th.deck).multiplyScalar(0.9) });
+  const curbMat = new THREE.MeshLambertMaterial({ map: curbTexture(th.road.curb) });
+  const armcoMat = new THREE.MeshLambertMaterial({ map: armcoTexture(), side: THREE.DoubleSide });
+  const concMat = new THREE.MeshLambertMaterial({ map: concreteTexture(th.accent, true) });
+  const railMat = new THREE.MeshLambertMaterial({ color: th.bridgeRail });
+  const postMat = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   const neonMat = new THREE.MeshBasicMaterial({ color: th.accent });
 
   const posts = [];
@@ -1461,7 +1571,7 @@ function buildPiers(scene, paths, elev, th, RI, groundAt, liq) {
       if (!placed) last = i - step + 3; // 這裡放不了，稍後再試
     }
   });
-  const mat = new THREE.MeshStandardMaterial({ color: th.pier, roughness: 0.88 });
+  const mat = new THREE.MeshLambertMaterial({ color: th.pier });
   const cyl = new THREE.CylinderGeometry(1, 1.08, 1, 16).translate(0, 0.5, 0);
   const box = new THREE.BoxGeometry(1, 1, 1);
   for (const [geo, list] of [[cyl, cols], [box, caps], [box, feet]]) {
@@ -1475,7 +1585,7 @@ function buildPiers(scene, paths, elev, th, RI, groundAt, liq) {
 /* ------------------------------------------------------------------ */
 function buildShortcutMarks(scene, T, th) {
   if (!T.branches || !T.branches.length) return;
-  const hz = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 });
+  const hz = new THREE.MeshLambertMaterial({ map: hazardTexture() });
   const signTex = canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#ffd23f';
     g.fillRect(0, 0, w, h);
@@ -1569,7 +1679,7 @@ function buildChevrons(scene, T, E) {
     g.lineWidth = 4;
     g.strokeRect(2, 2, w - 4, h - 4);
   }, false);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.5, emissive: 0x332a00, emissiveMap: tex, emissiveIntensity: 0.6 });
+  const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x332a00, emissiveMap: tex, emissiveIntensity: 0.6 });
   const geo = new THREE.PlaneGeometry(2.4, 1.2);
   const list = [];
   const poles = [];
@@ -1587,7 +1697,7 @@ function buildChevrons(scene, T, E) {
   }
   const im = instanced(geo, mat, list);
   if (im) scene.add(im);
-  const pm = instanced(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x333333 }), poles);
+  const pm = instanced(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x333333 }), poles);
   if (pm) scene.add(pm);
 }
 
@@ -1645,7 +1755,7 @@ function gate(scene, T, s, text, bg, fg, checker, cp, lights) {
   g.position.set((L[0] + R[0]) / 2, y0, (L[2] + R[2]) / 2);
   g.rotation.y = Math.atan2(T.tx[i], T.tz[i]);
   const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const frame = new THREE.MeshStandardMaterial({ color: cp ? 0x0f7f8d : 0x1d1f26, roughness: 0.4, metalness: 0.3 });
+  const frame = new THREE.MeshLambertMaterial({ color: cp ? 0x0f7f8d : 0x1d1f26 });
   if (cp) {
     // 存檔點：充氣拱門
     const H = 7.4 + dy;
@@ -1689,9 +1799,9 @@ function gate(scene, T, s, text, bg, fg, checker, cp, lights) {
       g.add(new THREE.Mesh(PR.model(housing), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), new THREE.Mesh(PR.model(bulbs), new THREE.MeshBasicMaterial({ color: 0xff2a2a })));
     }
   }
-  g.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
-  });
+  // 影子只用幾個方塊
+  const top = (cp ? 7 : 8.6) + dy, bar = (w, h, d, x, y) => ({ geo: box(w, h, d), m: new THREE.Matrix4().makeTranslation(x, y, 0) });
+  g.add(caster(mergeGeos([bar(0.9, top, 0.9, hw, top / 2), bar(0.9, top, 0.9, -hw, top / 2), bar(hw * 2, cp ? 1.1 : 0.8, 0.8, 0, top), bar(hw * 1.7, 1.5, 0.2, 0, top - 1.5)])));
   scene.add(g);
   if (checker) {
     const ct = checkerTexture();
@@ -1755,7 +1865,7 @@ function jumpMarks(scene, T) {
     g.fillText('JUMP', 64, 120);
   }, false);
   const jm = new THREE.MeshBasicMaterial({ map: jumpTex, transparent: true, depthWrite: false });
-  const warn = new THREE.MeshStandardMaterial({ map: hazardTexture(), side: THREE.DoubleSide });
+  const warn = new THREE.MeshLambertMaterial({ map: hazardTexture(), side: THREE.DoubleSide });
   for (let i = 2; i < T.n - 1; i++) {
     // 缺口前緣的黃黑警示面
     const edge = (!T.gap[i] && T.gap[i + 1]) || (T.gap[i - 1] && !T.gap[i]);
@@ -1852,7 +1962,7 @@ function blobShadows(ctx, list, r = 2.6, a = 0.32) {
 // 遠方的山脈（一圈）
 function mountainRing(scene, th, cx, cz, R, baseY, rnd) {
   const Mt = th.mount;
-  const SEG = 260, ROWS = 13;
+  const SEG = 150, ROWS = 9;
   for (const layer of [0, 1]) {
     const R0 = R + layer * 420, depth = 300 + layer * 200;
     const pos = [], col = [], idx = [];
@@ -1897,8 +2007,8 @@ function mountainRing(scene, th, cx, cz, R, baseY, rnd) {
 
 // 跟著鏡頭的天氣粒子（雪花、火星），每個分割畫面各自繞著自己的鏡頭
 function weather(ctx, kind) {
-  const N = kind === 'snow' ? 3200 : 1100;
-  const BOX = kind === 'snow' ? 110 : 150;
+  const N = kind === 'snow' ? 1500 : 700;
+  const BOX = kind === 'snow' ? 90 : 130;
   const pos = new Float32Array(N * 3), seed = new Float32Array(N);
   const rnd = seeded(99);
   for (let k = 0; k < N; k++) {
@@ -1933,7 +2043,7 @@ function weather(ctx, kind) {
         p.z += cos(uT * (0.3 + seed * 0.7) + seed * 25.0) * 2.0;
         vec3 rel = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5;
         vec4 mv = viewMatrix * vec4(uCam + rel, 1.0);
-        gl_PointSize = uSize * uScale / max(0.5, -mv.z);
+        gl_PointSize = min(uSize * uScale / max(0.5, -mv.z), uScale * 0.03); // 貼著鏡頭的不要放大到半個畫面
         gl_Position = projectionMatrix * mv;
         vA = smoothstep(uBox * 0.5, uBox * 0.3, length(rel)) * (0.55 + 0.45 * seed);
       }`,
@@ -1993,7 +2103,7 @@ function billboards(ctx) {
   const words = ['GYRO PARTY', 'TILT RACER', 'TURBO', 'DRIFT!', w1, w2, 'NO BRAKES', w3];
   const pal = th.night ? [['#16161a', '#ff3d9a'], ['#16161a', '#29e0ff'], ['#16161a', '#ffd23f']] : [['#ffffff', '#e0263a'], ['#16161a', '#ffd23f'], ['#2a7fff', '#ffffff'], ['#ffd23f', '#16161a']];
   const postMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x23252b, roughness: 0.45, metalness: 0.3 });
+  const frameMat = new THREE.MeshLambertMaterial({ color: 0x23252b });
   const legs = mergeGeos([-4, 4].map((x) => ({ geo: PR.truss(5.4, 0.6, '#c3c8d0', 0.055), m: new THREE.Matrix4().makeTranslation(x, 0, 0) })));
   const lampsGeo = PR.model([-4, 0, 4].flatMap((x) => [PR.part(pipe([[x, 2.05, 0.1], [x, 2.6, 0.6], [x, 2.6, 1.2]], 0.05, 4, 6), '#3a3d45'), PR.part(rbox(0.8, 0.16, 0.34, 0.06, 1), '#fff4d0', x, 2.56, 1.3)]));
   let made = 0, last = -999;
@@ -2263,7 +2373,7 @@ const DECOR = {
     const [n1, n2] = L('race.neon', '賽車|夜市').split('|');
     const neonWords = ['GYRO', 'PARTY', 'TURBO', n1, 'NEON', 'DRIFT', n2, 'HOTEL', '24H'];
     const neonCols = ['#ff3d9a', '#29e0ff', '#ffd23f', '#7dff9b', '#b07dff'];
-    const signs = [];
+    const signs = [], boards = [];
     const postGeo = mergeGeos([-3.6, 3.6].map((x) => ({ geo: PR.truss(7, 0.5, '#555b6b', 0.05), m: new THREE.Matrix4().makeTranslation(x, 0, 0) })));
     const frameGeo = PR.model([PR.part(rbox(10.4, 4.1, 0.4, 0.3, 2), '#171a26')]);
     const pm = lambertVC();
@@ -2317,8 +2427,10 @@ const DECOR = {
       grp.add(new THREE.Mesh(postGeo, pm), fr, face, back);
       grp.rotation.y = Math.atan2(T.px[i] - x, T.pz[i] - z);
       scene.add(grp);
+      boards.push(grp);
       signs.push({ x, z, mat: face.material });
     }
+    batch(scene, boards);
     anim.push((dt, t) => {
       signs.forEach((m, k) => {
         m.mat.color.setScalar(Math.sin(t * (1.3 + k * 0.2) + k) > -0.85 ? 1 : 0.35);
@@ -2894,7 +3006,7 @@ function rockArchGeo(hw, thick, seed) {
 /* ------------------------------------------------------------------ */
 /* 等待區（上帝視角的有限場地）                                             */
 /* ------------------------------------------------------------------ */
-export function buildArenaScene() {
+function arenaScene() {
   const A = ARENA;
   const scene = new THREE.Scene();
   const aimSun = simpleLights(scene, { sky: 0x2a2140, fog: 0x2a2140, fogNear: 200, fogFar: 600, hemi: [0xfff4e8, 0x5a4a7a, 1.35], sun: [0xffffff, 2.2] });
@@ -3001,7 +3113,7 @@ export function buildArenaScene() {
     p.setY(i, h);
   }
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.75 })));
+  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: floorTex })));
 
   // 跳台：木板台面 + 黃黑側邊 + 往上的箭頭
   const topTex = canvasTex(256, 512, (g, w, h) => {

@@ -195,6 +195,10 @@ export function create(api) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   let W = 0, H = 0, DPR = 1;
+  let glScale = 1; // 3D 畫面實際的解析度倍率
+  let quality = 0; // 畫不動時往上加：1、2 = 解析度降低、3 = 再低一點而且不畫影子
+  const pace = []; // 最近 90 格各花多久
+  let slow = 0; // 連續幾次檢查都畫不滿
 
   /* ---------------- 狀態 ---------------- */
   const saved = (k, d) => localStorage.getItem('gp-race-' + k) || d;
@@ -371,6 +375,8 @@ export function create(api) {
 
   function enterSelect() {
     stopEngine();
+    R.warming = null;
+    $('rload').classList.add('hidden');
     R.phase = 'select';
     R.phaseT = 0;
     R.racers = [];
@@ -433,7 +439,7 @@ export function create(api) {
   function startRace() {
     const def = R.curTrack || pickTrack();
     const { T, W: world } = getTrack(def);
-    $('rload').classList.add('hidden');
+    if (quality === 3) world.scene.traverse((o) => o.isDirectionalLight && (o.castShadow = false));
     // 把等待區的車收起來
     for (const pp of PP.values()) {
       if (pp.vis) {
@@ -482,11 +488,56 @@ export function create(api) {
     R.phaseT = 0;
     R.cdShown = -1;
     R.endT = 0;
+    warmUp(world);
     $('rp').classList.add('hidden');
     $('rr').classList.add('hidden');
     buildMinimap();
     pushState();
     startEngine();
+  }
+
+  /*
+   * 開跑前把所有材質（包含道具）先在背景編譯好、模型上傳，比賽中才不會突然卡一下。
+   * 這段時間「建造賽道中」還蓋著，畫面先不更新（最多等 3 秒）
+   */
+  async function warmUp(world) {
+    R.warming = world;
+    const hold = new THREE.Group(), pp = R.racers[0];
+    for (const id of ['rocket', 'shield', 'tesla']) hold.add(makeProp(id, pp.vis.model.anchors).obj);
+    hold.add(missileModel(1), bulletModel(), mineModel(), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), boltMat));
+    const c = R.sim.car(pp.hub.slot), cam = new THREE.PerspectiveCamera(68, W / H, 0.4, 2600);
+    hold.position.set(c.x, c.y, c.z);
+    cam.position.set(c.x, c.y + 4, c.z - 9);
+    cam.lookAt(c.x, c.y, c.z);
+    world.scene.add(hold);
+    try {
+      await Promise.race([renderer.compileAsync(world.scene, cam), new Promise((r) => setTimeout(r, 3000))]);
+      if (R.warming === world) {
+        // 全部畫一次（包括鏡頭外、還沒輪到的遠近版本），模型才會先上傳好
+        const old = [];
+        world.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          old.push([o, o.frustumCulled, o.visible]);
+          o.frustumCulled = false;
+          o.visible = true;
+        });
+        renderer.setViewport(0, 0, W, H);
+        renderer.setScissor(0, 0, W, H);
+        renderer.render(world.scene, cam);
+        for (const [o, f, v] of old) {
+          o.frustumCulled = f;
+          o.visible = v;
+        }
+      }
+    } finally {
+      world.scene.remove(hold);
+      hold.traverse((o) => o.isLine && !o.geometry.userData.keep && o.geometry.dispose());
+      if (R.warming === world) {
+        R.warming = null;
+        R.phaseT = 0;
+        $('rload').classList.add('hidden');
+      }
+    }
   }
 
   function clearRaceVisuals() {
@@ -1074,6 +1125,9 @@ export function create(api) {
       const q = c.getContext('2d');
       q.scale(DPR, DPR);
       q.translate(-box.x, -box.y);
+      q.fillStyle = box.big ? 'rgba(14,10,26,0.82)' : 'rgba(14,10,26,0.55)';
+      roundRect(q, box.x, box.y, box.w, box.h, 14);
+      q.fill();
       // 路線切成小段；先畫全部的外框、再畫全部的路面，最後把「橋」那幾段重畫在最上面
       const P = mm.pts;
       const n = P.length;
@@ -1182,24 +1236,23 @@ export function create(api) {
       mm.key = key;
     }
     g.save();
-    g.fillStyle = box.big ? 'rgba(14,10,26,0.82)' : 'rgba(14,10,26,0.55)';
-    roundRect(g, box.x, box.y, box.w, box.h, 14);
-    g.fill();
     g.drawImage(mm.img, box.x, box.y, box.w, box.h);
     // 車的位置（依名次由後往前畫，第一名在最上面）
     const list = S.rankList().slice().reverse();
     for (const c of list) {
       const pp = PP.get(c.slot);
       if (!pp) continue;
-      const [x, y, k] = mmXY(mm, box, c.x, c.z);
-      const r = box.big ? 9 : 6.5;
-      g.fillStyle = pp.hub.col.hex;
-      g.strokeStyle = '#fff';
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.arc(x, y, r, 0, TAU);
-      g.fill();
-      g.stroke();
+      const [x, y] = mmXY(mm, box, c.x, c.z);
+      const r = box.big ? 9 : 6.5, key = `dot|${pp.hub.col.hex}|${r}`;
+      put(stamps.get(key) || stamp(key, -r - 2, -r - 2, r * 2 + 4, r * 2 + 4, (q) => {
+        q.fillStyle = pp.hub.col.hex;
+        q.strokeStyle = '#fff';
+        q.lineWidth = 2.5;
+        q.beginPath();
+        q.arc(0, 0, r, 0, TAU);
+        q.fill();
+        q.stroke();
+      }), x, y);
       // 車頭方向
       g.strokeStyle = '#fff';
       g.lineWidth = 2;
@@ -1207,34 +1260,19 @@ export function create(api) {
       g.moveTo(x, y);
       g.lineTo(x + Math.sin(c.yaw) * r * 1.7, y - Math.cos(c.yaw) * r * 1.7);
       g.stroke();
-      g.fillStyle = '#111';
-      g.font = `900 ${box.big ? 11 : 9}px "GP Display", Arial`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(String(c.rank), x, y + 0.5);
-      void k;
+      label(String(c.rank), x, y + 0.5, box.big ? 11 : 9, { fill: '#111', base: 'middle' }, 0.5);
     }
     if (box.list) {
       // 名次表
       const rows = S.rankList();
       const lh = Math.min(34, (box.h - 30) / 5);
-      g.textAlign = 'left';
-      g.textBaseline = 'middle';
       rows.forEach((c, i) => {
         const pp = PP.get(c.slot);
         if (!pp) return;
         const y = box.y + 22 + i * lh;
-        g.fillStyle = pp.hub.col.hex;
-        roundRect(g, box.x + 14, y - lh * 0.4, 30, lh * 0.8, 6);
-        g.fill();
-        g.fillStyle = '#111';
-        g.font = `900 ${lh * 0.5}px "GP Display", "Arial Black", Arial`;
-        g.textAlign = 'center';
-        g.fillText(String(c.rank), box.x + 29, y);
-        g.textAlign = 'left';
-        g.fillStyle = '#fff';
-        g.font = `700 ${lh * 0.46}px "GP Display", "GP Display Ext", "Microsoft JhengHei", sans-serif`;
-        g.fillText(`${pp.hub.name}${c.fin ? ' 🏁' : ''}`, box.x + 52, y);
+        chip(box.x + 14, y - lh * 0.4, 30, lh * 0.8, 6, pp.hub.col.hex);
+        label(String(c.rank), box.x + 29, y, lh * 0.5, { fill: '#111', base: 'middle' }, 0.5);
+        label(`${pp.hub.name}${c.fin ? ' 🏁' : ''}`, box.x + 52, y, lh * 0.46, { fill: '#fff', base: 'middle' });
       });
     }
     g.restore();
@@ -1473,6 +1511,120 @@ export function create(api) {
 
   /* ---------------- HUD ---------------- */
   const RANK_SFX = ['', 'st', 'nd', 'rd', 'th'];
+  /*
+   * HUD 的文字和小圖：畫一次存成小圖（stamp），之後每格直接貼。
+   * 每格重新描邊、重畫幾十個字比畫 3D 還容易掉格，尤其是大小一直變的名牌
+   */
+  const stamps = new Map();
+  const HF = '"GP Display", "GP Display Ext", "Microsoft JhengHei", "Arial Black", Arial, sans-serif', EMOJI = '"Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+  if (document.fonts) on(document.fonts, 'loadingdone', () => stamps.clear()); // 字體晚一點才到：重畫
+  // 以 (0, 0) 為基準，畫出 (x0, y0) 起、w×h 這一塊
+  function stamp(key, x0, y0, w, h, draw, adv = 0) {
+    if (stamps.size > 500) stamps.clear();
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(w * DPR));
+    c.height = Math.max(1, Math.ceil(h * DPR));
+    const q = c.getContext('2d');
+    q.scale(DPR, DPR);
+    q.translate(-x0, -y0);
+    q.lineJoin = 'round';
+    draw(q);
+    const o = { c, x0, y0, w: c.width / DPR, h: c.height / DPR, adv };
+    stamps.set(key, o);
+    return o;
+  }
+  function put(o, x, y, k = 1) {
+    x += o.x0 * k;
+    y += o.y0 * k;
+    if (k === 1) {
+      // 對齊像素才不會糊
+      x = Math.round(x * DPR) / DPR;
+      y = Math.round(y * DPR) / DPR;
+    }
+    hud.drawImage(o.c, x, y, o.w * k, o.h * k);
+  }
+  // o：{ fill, stroke, lw, base, fam }
+  function textStamp(text, size, o) {
+    const key = `${text}|${size.toFixed(1)}|${o.fill || ''}|${o.stroke || ''}|${o.lw || 0}|${o.base || ''}|${o.fam ? 1 : 0}`;
+    const old = stamps.get(key);
+    if (old) return old;
+    const set = (q) => {
+      q.font = `900 ${size}px ${o.fam || HF}`;
+      q.textBaseline = o.base || 'alphabetic';
+      q.textAlign = 'left';
+    };
+    hud.save();
+    set(hud);
+    const m = hud.measureText(text);
+    hud.restore();
+    const p = (o.lw || 0) / 2 + 2, x0 = -m.actualBoundingBoxLeft - p, y0 = -m.actualBoundingBoxAscent - p;
+    return stamp(key, x0, y0, m.actualBoundingBoxRight + p - x0, m.actualBoundingBoxDescent + p - y0, (q) => {
+      set(q);
+      if (o.stroke) {
+        q.lineWidth = o.lw;
+        q.strokeStyle = o.stroke;
+        q.strokeText(text, 0, 0);
+      }
+      if (o.fill) {
+        q.fillStyle = o.fill;
+        q.fillText(text, 0, 0);
+      }
+    }, m.width);
+  }
+  const INK = 'rgba(0,0,0,0.6)';
+  // align：0 靠左、0.5 置中、1 靠右；回傳寬度
+  function label(text, x, y, size, o, align = 0, k = 1) {
+    const t = textStamp(text, size, o);
+    put(t, x - t.adv * align * k, y, k);
+    return t.adv;
+  }
+  // 一直在變的數字（時間、時速）：一個字一張小圖，靠右對齊
+  function digits(text, x, y, size, fill, lw) {
+    const chars = [...text], w = chars.map((ch) => textStamp(ch, size, { fill }).adv);
+    x -= w.reduce((a, q) => a + q, 0);
+    for (const o of [{ stroke: INK, lw }, { fill }]) {
+      let cx = x;
+      chars.forEach((ch, i) => {
+        put(textStamp(ch, size, o), cx, y);
+        cx += w[i];
+      });
+    }
+  }
+  // 名牌：圓角底色 + 字；k = 縮放
+  function tag(text, col, x, y, fs, k = 1) {
+    const key = `tag|${text}|${col}|${fs.toFixed(1)}`;
+    let t = stamps.get(key);
+    if (!t) {
+      const w = textStamp(text, fs, { fill: '#111', base: 'middle' });
+      t = stamp(key, -w.adv / 2 - 7, -fs * 0.75 - 1, w.adv + 14, fs * 1.5 + 2, (q) => {
+        q.fillStyle = col;
+        roundRect(q, -w.adv / 2 - 6, -fs * 0.75, w.adv + 12, fs * 1.5, fs * 0.4);
+        q.fill();
+        q.fillStyle = '#111';
+        q.font = `900 ${fs}px ${HF}`;
+        q.textAlign = 'center';
+        q.textBaseline = 'middle';
+        q.fillText(text, 0, 1);
+      });
+    }
+    put(t, x, y, k);
+  }
+  // 圓角方塊
+  function chip(x, y, w, h, rad, fill, line, lw = 0) {
+    const key = `chip|${w.toFixed(1)}|${h.toFixed(1)}|${rad.toFixed(1)}|${fill}|${line || ''}`;
+    const t = stamps.get(key) || stamp(key, -lw, -lw, w + lw * 2, h + lw * 2, (q) => {
+      q.fillStyle = fill;
+      roundRect(q, 0, 0, w, h, rad);
+      q.fill();
+      if (line) {
+        q.lineWidth = lw;
+        q.strokeStyle = line;
+        q.stroke();
+      }
+    });
+    put(t, x, y);
+  }
+
   function drawView(v, S, cam) {
     const g = hud;
     const pp = v.pp;
@@ -1497,139 +1649,65 @@ export function create(api) {
       if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.1) continue;
       const x = v.x + (tmpV.x * 0.5 + 0.5) * v.w, y = v.y + (-tmpV.y * 0.5 + 0.5) * v.h;
       const fs = clamp(16 * s * (40 / Math.max(20, d)), 9, 18 * s);
-      g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-      const label = `P${o.slot + 1} ${op.hub.name}`;
-      const tw = g.measureText(label).width;
       g.globalAlpha = clamp(1.6 - d / 110, 0.35, 1);
-      g.fillStyle = op.hub.col.hex;
-      roundRect(g, x - tw / 2 - 6, y - fs * 0.75, tw + 12, fs * 1.5, fs * 0.4);
-      g.fill();
-      g.fillStyle = '#111';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(label, x, y + 1);
+      tag(`P${o.slot + 1} ${op.hub.name}`, op.hub.col.hex, x, y, 18 * s, fs / (18 * s));
       g.globalAlpha = 1;
     }
 
     // 名次
     const pad = 14 * s;
-    g.textBaseline = 'alphabetic';
-    g.textAlign = 'left';
-    g.font = `900 ${64 * s}px "GP Display", "Arial Black", Arial`;
-    g.lineWidth = 7 * s;
-    g.strokeStyle = 'rgba(0,0,0,0.6)';
-    const rk = String(c.rank);
-    g.strokeText(rk, v.x + pad, v.y + pad + 56 * s);
-    g.fillStyle = col;
-    g.fillText(rk, v.x + pad, v.y + pad + 56 * s);
-    const rw = g.measureText(rk).width;
-    g.font = `900 ${24 * s}px "GP Display", "Arial Black", Arial`;
-    g.strokeText(`${RANK_SFX[Math.min(4, c.rank)]}/${S.cars.length}`, v.x + pad + rw + 4, v.y + pad + 56 * s);
-    g.fillStyle = '#fff';
-    g.fillText(`${RANK_SFX[Math.min(4, c.rank)]}/${S.cars.length}`, v.x + pad + rw + 4, v.y + pad + 56 * s);
+    const out = (fill, lw) => ({ fill, stroke: INK, lw: lw * s });
+    const rw = label(String(c.rank), v.x + pad, v.y + pad + 56 * s, 64 * s, out(col, 7));
+    label(`${RANK_SFX[Math.min(4, c.rank)]}/${S.cars.length}`, v.x + pad + rw + 4, v.y + pad + 56 * s, 24 * s, out('#fff', 7));
     // 名字
-    g.font = `900 ${15 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-    g.fillStyle = col;
-    roundRect(g, v.x + pad, v.y + pad + 66 * s, g.measureText(pp.hub.name).width + 44 * s, 24 * s, 8 * s);
-    g.fill();
-    g.fillStyle = '#111';
-    g.fillText(`P${pp.hub.slot + 1} ${pp.hub.name}`, v.x + pad + 8 * s, v.y + pad + 83 * s);
+    const nm = `P${pp.hub.slot + 1} ${pp.hub.name}`;
+    chip(v.x + pad, v.y + pad + 66 * s, textStamp(nm, 15 * s, { fill: '#111' }).adv + 16 * s, 24 * s, 8 * s, col);
+    label(nm, v.x + pad + 8 * s, v.y + pad + 83 * s, 15 * s, { fill: '#111' });
 
     // 圈數 / 存檔點 / 時間
-    g.textAlign = 'right';
-    g.font = `900 ${30 * s}px "GP Display", "Arial Black", Arial`;
-    let topTxt;
-    if (S.mode === 'race') topTxt = `LAP ${clamp(c.lap, 1, S.laps)}/${S.laps}`;
-    else topTxt = `🚩 ${c.cp + 1}/${S.T.cps.length}`;
-    g.lineWidth = 6 * s;
-    g.strokeText(topTxt, v.x + v.w - pad, v.y + pad + 30 * s);
-    g.fillStyle = '#fff';
-    g.fillText(topTxt, v.x + v.w - pad, v.y + pad + 30 * s);
-    g.font = `900 ${18 * s}px "GP Display", "Arial Black", Arial`;
-    const tt = fmtTime(c.fin ? c.finT : S.raceT);
-    g.strokeText(tt, v.x + v.w - pad, v.y + pad + 56 * s);
-    g.fillStyle = c.fin ? '#ffd23f' : '#fff';
-    g.fillText(tt, v.x + v.w - pad, v.y + pad + 56 * s);
+    label(S.mode === 'race' ? `LAP ${clamp(c.lap, 1, S.laps)}/${S.laps}` : `🚩 ${c.cp + 1}/${S.T.cps.length}`, v.x + v.w - pad, v.y + pad + 30 * s, 30 * s, out('#fff', 6), 1);
+    digits(fmtTime(c.fin ? c.finT : S.raceT), v.x + v.w - pad, v.y + pad + 56 * s, 18 * s, c.fin ? '#ffd23f' : '#fff', 6 * s);
 
     // 速度
-    g.font = `900 ${38 * s}px "GP Display", "Arial Black", Arial`;
-    const spd = String(Math.round(c.speed * 3.6));
-    g.strokeText(spd, v.x + v.w - pad - 52 * s, v.y + v.h - pad);
-    g.fillStyle = c.boostT > 0 ? '#ffb040' : '#fff';
-    g.fillText(spd, v.x + v.w - pad - 52 * s, v.y + v.h - pad);
-    g.font = `900 ${14 * s}px "GP Display", Arial`;
-    g.fillStyle = '#fff';
-    g.fillText('km/h', v.x + v.w - pad, v.y + v.h - pad);
+    digits(String(Math.round(c.speed * 3.6)), v.x + v.w - pad - 52 * s, v.y + v.h - pad, 38 * s, c.boostT > 0 ? '#ffb040' : '#fff', 6 * s);
+    label('km/h', v.x + v.w - pad, v.y + v.h - pad, 14 * s, { fill: '#fff' }, 1);
 
     // 甩尾段數
     if (c.driftOn) {
       const lv = c.driftLv;
-      const colD = lv ? `rgb(${DRIFT_COL[lv].join(',')})` : 'rgba(255,255,255,0.7)';
-      g.textAlign = 'center';
-      g.font = `900 ${20 * s}px "GP Display", "Arial Black", Arial`;
-      g.fillStyle = colD;
-      g.fillText(lv ? `DRIFT ${'★'.repeat(lv)}` : 'DRIFT', v.x + v.w / 2, v.y + v.h - pad - 70 * s);
+      label(lv ? `DRIFT ${'★'.repeat(lv)}` : 'DRIFT', v.x + v.w / 2, v.y + v.h - pad - 70 * s, 20 * s, { fill: lv ? `rgb(${DRIFT_COL[lv].join(',')})` : 'rgba(255,255,255,0.7)' }, 0.5);
     }
 
     // 道具 / 跳躍
     const bx = v.x + pad, by = v.y + v.h - pad - 64 * s;
-    g.textAlign = 'left';
     if (S.mode === 'race') {
       const it = c.held ? ITEM_INFO[c.held.id] : null;
-      g.fillStyle = 'rgba(10,8,20,0.65)';
-      roundRect(g, bx, by, 64 * s, 64 * s, 14 * s);
-      g.fill();
-      g.lineWidth = 3 * s;
-      g.strokeStyle = it ? it.col : 'rgba(255,255,255,0.25)';
-      g.stroke();
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `${36 * s}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-      g.fillStyle = '#fff';
-      g.fillText(it ? it.icon : '❓', bx + 32 * s, by + 34 * s);
-      g.textAlign = 'left';
-      g.textBaseline = 'alphabetic';
+      chip(bx, by, 64 * s, 64 * s, 14 * s, 'rgba(10,8,20,0.65)', it ? it.col : 'rgba(255,255,255,0.25)', 3 * s);
+      label(it ? it.icon : '❓', bx + 32 * s, by + 34 * s, 36 * s, { fill: '#fff', base: 'middle', fam: EMOJI }, 0.5);
       if (it) {
-        g.font = `900 ${16 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-        g.fillStyle = it.col;
-        g.fillText(it.name, bx + 74 * s, by + 24 * s);
-        for (let k = 0; k < c.held.max; k++) {
-          g.fillStyle = k < c.held.ammo ? it.col : 'rgba(255,255,255,0.18)';
-          roundRect(g, bx + 74 * s + k * 13 * s, by + 34 * s, 9 * s, 16 * s, 3 * s);
-          g.fill();
-        }
+        label(it.name, bx + 74 * s, by + 24 * s, 16 * s, { fill: it.col });
+        for (let k = 0; k < c.held.max; k++) chip(bx + 74 * s + k * 13 * s, by + 34 * s, 9 * s, 16 * s, 3 * s, k < c.held.ammo ? it.col : 'rgba(255,255,255,0.18)');
       }
       // 自動道具剩餘時間
       let ax = bx;
       for (const id of ['rocket', 'shield', 'tesla']) {
-        const left = (c.fx[id] || 0) - S.t;
-        if (left <= 0) continue;
-        g.font = `${20 * s}px "Segoe UI Emoji", sans-serif`;
-        g.fillText(ITEM_INFO[id].icon, ax, by - 10 * s);
+        if ((c.fx[id] || 0) <= S.t) continue;
+        label(ITEM_INFO[id].icon, ax, by - 10 * s, 20 * s, { fill: '#fff', fam: EMOJI });
         ax += 30 * s;
       }
     } else {
       const ch = c.charging ? Math.min(1, c.charge / CHARGE_T) : 0;
-      g.fillStyle = 'rgba(10,8,20,0.65)';
-      roundRect(g, bx, by + 20 * s, 180 * s, 34 * s, 10 * s);
-      g.fill();
-      g.fillStyle = ch >= 1 ? '#ffd23f' : '#7dff9b';
-      roundRect(g, bx + 4 * s, by + 24 * s, 172 * s * ch + 1, 26 * s, 8 * s);
-      g.fill();
-      g.font = `900 ${15 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-      g.fillStyle = '#fff';
-      g.fillText(ch >= 1 ? '🦘 MAX!' : '🦘', bx + 10 * s, by + 43 * s);
+      chip(bx, by + 20 * s, 180 * s, 34 * s, 10 * s, 'rgba(10,8,20,0.65)');
+      if (ch > 0) {
+        g.fillStyle = ch >= 1 ? '#ffd23f' : '#7dff9b';
+        g.fillRect(bx + 4 * s, by + 24 * s, 172 * s * ch, 26 * s);
+      }
+      label(ch >= 1 ? '🦘 MAX!' : '🦘', bx + 10 * s, by + 43 * s, 15 * s, { fill: '#fff' });
     }
 
     // 逆向
     if (c.wrongT > 1 && Math.sin(now() * 8) > -0.3) {
-      g.textAlign = 'center';
-      g.font = `900 ${34 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-      g.lineWidth = 6 * s;
-      g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32);
-      g.fillStyle = '#ff5d6d';
-      g.fillText(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32);
+      label(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32, 34 * s, out('#ff5d6d', 6), 0.5);
     }
 
     // 訊息
@@ -1639,16 +1717,8 @@ export function create(api) {
       const age = tnow - m.t;
       const a = Math.min(1, (m.dur - age) / 0.3);
       const pop = Math.min(1, age / 0.15);
-      const fs = (m.big ? 34 : 24) * s * (0.7 + 0.3 * pop);
       g.globalAlpha = a;
-      g.textAlign = 'center';
-      g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-      g.lineWidth = 6 * s;
-      g.strokeStyle = 'rgba(0,0,0,0.65)';
-      const y = v.y + v.h * 0.42 + i * 42 * s;
-      g.strokeText(m.text, v.x + v.w / 2, y);
-      g.fillStyle = m.col;
-      g.fillText(m.text, v.x + v.w / 2, y);
+      label(m.text, v.x + v.w / 2, v.y + v.h * 0.42 + i * 42 * s, (m.big ? 34 : 24) * s, out(m.col, 6), 0.5, 0.7 + 0.3 * pop);
       g.globalAlpha = 1;
     });
 
@@ -1656,10 +1726,7 @@ export function create(api) {
     if (c.fin) {
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(v.x, v.y + v.h * 0.18, v.w, 70 * s);
-      g.textAlign = 'center';
-      g.font = `900 ${42 * s}px "GP Display", "Arial Black", Arial`;
-      g.fillStyle = '#ffd23f';
-      g.fillText(`FINISH ${c.fin}${RANK_SFX[Math.min(4, c.fin)]}`, v.x + v.w / 2, v.y + v.h * 0.18 + 50 * s);
+      label(`FINISH ${c.fin}${RANK_SFX[Math.min(4, c.fin)]}`, v.x + v.w / 2, v.y + v.h * 0.18 + 50 * s, 42 * s, { fill: '#ffd23f' }, 0.5);
     }
 
     // 重生淡出
@@ -1669,10 +1736,7 @@ export function create(api) {
     }
     // 斷線
     if (!pp.hub.connected && !pp.hub.virtual) {
-      g.textAlign = 'center';
-      g.font = `900 ${18 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
-      g.fillStyle = '#ffb3c0';
-      g.fillText(tr('race.autopilot'), v.x + v.w / 2, v.y + v.h - pad - 10 * s);
+      label(tr('race.autopilot'), v.x + v.w / 2, v.y + v.h - pad - 10 * s, 18 * s, { fill: '#ffb3c0' }, 0.5);
     }
     g.restore();
     // 邊框
@@ -1689,16 +1753,7 @@ export function create(api) {
       tmpV.set(c.x, c.y + (pp.vis ? pp.vis.model.anchors.hgt : 2) + 1.4, c.z);
       tmpV.project(cam);
       const x = vp.x + (tmpV.x * 0.5 + 0.5) * vp.w, y = vp.y + (-tmpV.y * 0.5 + 0.5) * vp.h;
-      const label = `P${c.slot + 1} ${pp.hub.name}${c.stats.squash ? '  🥞×' + c.stats.squash : ''}`;
-      g.font = '900 15px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial';
-      const tw = g.measureText(label).width;
-      g.fillStyle = pp.hub.col.hex;
-      roundRect(g, x - tw / 2 - 8, y - 13, tw + 16, 24, 8);
-      g.fill();
-      g.fillStyle = '#111';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(label, x, y);
+      tag(`P${c.slot + 1} ${pp.hub.name}${c.stats.squash ? '  🥞×' + c.stats.squash : ''}`, pp.hub.col.hex, x, y, 15.5);
       // 蓄力條
       if (c.charging) {
         const ch = Math.min(1, c.charge / CHARGE_T);
@@ -1710,12 +1765,7 @@ export function create(api) {
       const msgs = pp.msgs.filter((m) => now() - m.t < m.dur);
       if (msgs.length) {
         const m = msgs[msgs.length - 1];
-        g.font = '900 18px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial';
-        g.lineWidth = 5;
-        g.strokeStyle = 'rgba(0,0,0,0.6)';
-        g.strokeText(m.text, x, y - 26);
-        g.fillStyle = m.col;
-        g.fillText(m.text, x, y - 26);
+        label(m.text, x, y - 26, 18, { fill: m.col, stroke: INK, lw: 5 }, 0.5);
       }
     }
   }
@@ -1725,11 +1775,14 @@ export function create(api) {
     W = window.innerWidth;
     H = window.innerHeight;
     DPR = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(Math.min(DPR, 1.5));
+    // 最多畫大約 1920×1080 個點，4K 螢幕也一樣（內顯畫不動更多）
+    glScale = Math.min(DPR, Math.sqrt(2.1e6 / (W * H))) * [1, 0.85, 0.7, 0.6][quality];
+    renderer.setPixelRatio(glScale);
     renderer.setSize(W, H, false);
     cvHud.width = Math.round(W * DPR);
     cvHud.height = Math.round(H * DPR);
     if (mm) mm.key = '';
+    stamps.clear();
   }
 
   let last = now();
@@ -1740,8 +1793,10 @@ export function create(api) {
     const t = now();
     let dt = t - last;
     last = t;
+    checkPace(dt);
     if (dt > 0.05) dt = 0.05;
     if (dt < 0) dt = 0;
+    if (R.warming) return;
     R.phaseT += dt;
     const S = R.sim;
     if (!S) return;
@@ -1832,6 +1887,7 @@ export function create(api) {
       renderer.setViewport(vp.x, H - vp.y - vp.h, vp.w, vp.h);
       renderer.setScissor(vp.x, H - vp.y - vp.h, vp.w, vp.h);
       setParticleScale(godCam, vp.h);
+      setCarLod(godCam, 70);
       renderer.render(scene, godCam);
       drawArenaLabels(S, godCam, vp);
     } else {
@@ -1850,7 +1906,9 @@ export function create(api) {
         setParticleScale(cam, v.h);
         const f = 9; // 陰影範圍的中心放在車子前面一點
         const y = v.pp.cam.yaw;
-        R.world.aimSun(c.x + Math.sin(y) * f, c.y, c.z + Math.cos(y) * f);
+        const near = [1, 1, 0.8, 0.6, 0.6][L.n]; // 畫面切越小，越近就換成簡化的模型
+        R.world.aimSun(c.x + Math.sin(y) * f, c.y, c.z + Math.cos(y) * f, near);
+        setCarLod(cam, [32, 32, 22, 14, 14][L.n]);
         renderer.render(scene, cam);
       }
       L.list.forEach((v, k) => drawView(v, S, cams[k]));
@@ -1861,8 +1919,28 @@ export function create(api) {
       drawMinimap(L.map);
     }
   }
+  /*
+   * 電腦太慢：每 90 格檢查一次，連續兩次跟不上螢幕的更新率（掉超過 8% 的格子）就降一級
+   * 螢幕的更新率 = 最快那一成的格子；一直都不到 45 格也算太慢
+   */
+  function checkPace(dt) {
+    if (R.phase !== 'race' || dt > 0.25) return;
+    pace.push(dt);
+    if (pace.length < 90) return;
+    const mean = pace.reduce((a, x) => a + x, 0) / pace.length, best = pace.sort((a, b) => a - b)[9];
+    pace.length = 0;
+    slow = mean > 1 / 45 || (mean > best * 1.08 && mean > 0.0172) ? slow + 1 : 0;
+    if (slow < 2 || quality >= 3) return;
+    quality++;
+    slow = 0;
+    if (quality === 3) R.world.scene.traverse((o) => o.isDirectionalLight && (o.castShadow = false));
+    resize();
+  }
+  function setCarLod(cam, far) {
+    for (const pp of PP.values()) if (pp.vis) pp.vis.model.setFar(pp.vis.model.group.position.distanceTo(cam.position) > far);
+  }
   function setParticleScale(cam, hpx) {
-    const k = (hpx * Math.min(DPR, 1.5)) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    const k = (hpx * glScale) / (2 * Math.tan((cam.fov * Math.PI) / 360));
     smoke.mat.uniforms.uScale.value = k;
     glow.mat.uniforms.uScale.value = k;
   }
@@ -2006,7 +2084,7 @@ export function create(api) {
   raf = requestAnimationFrame(frame);
 
   // 測試用
-  window.__race = { R, PP, get sim() { return R.sim; }, requestStart, endRace, addBot, setSettings };
+  window.__race = { renderer, R, PP, get sim() { return R.sim; }, requestStart, endRace, addBot, setSettings };
 
   return {
     onJoin,
@@ -2017,6 +2095,7 @@ export function create(api) {
     onEscape,
     canDrop: () => R.phase === 'select' || R.phase === 'results',
     destroy() {
+      R.warming = null;
       cancelAnimationFrame(raf);
       stopEngine();
       for (const [t, ev, fn, opt] of listeners) t.removeEventListener(ev, fn, opt);

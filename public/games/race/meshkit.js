@@ -9,6 +9,22 @@
 import * as THREE from '../../vendor/three.module.min.js';
 
 export const TAU = Math.PI * 2;
+/*
+ * 精細度：withDetail(0.5, fn) 裡面做的圓形、曲面，分段數都變成一半
+ * （分割畫面要把整個場景畫 4 次，面數很快就爆掉）
+ */
+let DET = 1;
+export function withDetail(d, fn) {
+  const old = DET;
+  DET = d;
+  try {
+    return fn();
+  } finally {
+    DET = old;
+  }
+}
+// 分段數乘上精細度，但不低於 min（本來就比 min 少的不動）
+const sg = (n, min) => (DET === 1 ? n : Math.max(Math.min(n, min), Math.round(n * DET)));
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => {
@@ -44,6 +60,8 @@ export function curve(pts) {
 /* ------------------------------------------------------------------ */
 // 圓角方塊
 export function rbox(w, h, d, r = 0.05, s = 2) {
+  if (DET < 0.4) return box(w, h, d);
+  if (DET < 0.8) s = 1;
   r = Math.min(r, w / 2, h / 2, d / 2);
   const n = 2 * s + 1;
   const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
@@ -64,17 +82,40 @@ export function rbox(w, h, d, r = 0.05, s = 2) {
   return g;
 }
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-export const ball = (r, a = 18, b = 12) => new THREE.SphereGeometry(r, a, b);
-export const cyl = (r1, r2, h, seg = 18, open = false) => new THREE.CylinderGeometry(r1, r2, h, seg, 1, open);
+export const ball = (r, a = 18, b = 12) => new THREE.SphereGeometry(r, sg(a, 7), sg(b, 5));
+export const cyl = (r1, r2, h, seg = 18, open = false) => new THREE.CylinderGeometry(r1, r2, h, sg(seg, 6), 1, open);
+// 圓球狀的多面體：共用頂點（three 內建的每個面都各存一份，頂點多 6 倍）
+const icoCache = new Map();
+export function ico(r, d = 0) {
+  if (!icoCache.has(d)) {
+    const src = new THREE.IcosahedronGeometry(1, d).attributes.position, map = new Map(), pos = [], idx = [];
+    for (let i = 0; i < src.count; i++) {
+      const p = [src.getX(i), src.getY(i), src.getZ(i)], k = p.map((q) => q.toFixed(3)).join();
+      if (!map.has(k)) {
+        map.set(k, map.size);
+        pos.push(...p);
+      }
+      idx.push(map.get(k));
+    }
+    icoCache.set(d, [pos, idx]);
+  }
+  const [pos, idx] = icoCache.get(d);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((q) => q * r), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  return g;
+}
 export const cylX = (r1, r2, h, seg = 18, open = false) => cyl(r1, r2, h, seg, open).rotateZ(-Math.PI / 2);
 export const cylZ = (r1, r2, h, seg = 18, open = false) => cyl(r1, r2, h, seg, open).rotateX(Math.PI / 2);
-export const ring = (r, t, a = 8, b = 28, arc = TAU) => new THREE.TorusGeometry(r, t, a, b, arc);
+export const ring = (r, t, a = 8, b = 28, arc = TAU) => new THREE.TorusGeometry(r, t, sg(a, 4), sg(b, 10), arc);
 /*
  * 車床：pts = [[半徑, 沿軸位置], ...]；連續兩個一樣的點 = 硬邊
  * axis：'y'（預設）、'x'、'z'，軸的正向 = 沿軸位置的正向
  */
 export function lathe(pts, seg = 24, axis = 'y', arc = TAU) {
-  const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg, 0, arc);
+  const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), sg(seg, 7), 0, arc);
   if (axis === 'x') g.rotateZ(-Math.PI / 2);
   if (axis === 'z') g.rotateX(Math.PI / 2);
   return g;
@@ -83,7 +124,7 @@ const V3 = (a) => (a.isVector3 ? a : new THREE.Vector3(a[0], a[1], a[2]));
 // 沿著幾個點彎過去的管子
 export function pipe(pts, r, seg = 8, rad = 7, closed = false, tension = 0.5) {
   const c = pts.length === 2 ? new THREE.LineCurve3(V3(pts[0]), V3(pts[1])) : new THREE.CatmullRomCurve3(pts.map(V3), closed, 'catmullrom', tension);
-  return new THREE.TubeGeometry(c, pts.length === 2 ? 1 : seg * (pts.length - 1), r, rad, closed);
+  return new THREE.TubeGeometry(c, pts.length === 2 ? 1 : sg(seg, 2) * (pts.length - 1), r, sg(rad, 4), closed);
 }
 // 平面輪廓擠出厚度（輪廓在 xy 平面，厚度沿 z，置中），帶倒角
 export function plate(pts, depth, bevel = 0.02, holes) {
@@ -161,6 +202,72 @@ export function mergeGeos(list) {
   return g;
 }
 
+// 背面：面反過來、法向量不變（薄片兩邊都要看得到時用）
+export function backside(geo) {
+  const g = new THREE.BufferGeometry(), src = geo.index ? geo.index.array : Array.from({ length: geo.attributes.position.count }, (_, i) => i), idx = [];
+  for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  for (let i = 0; i < src.length; i += 3) idx.push(src[i], src[i + 2], src[i + 1]);
+  g.setIndex(idx);
+  return g;
+}
+/*
+ * 簡化：把同一格（邊長 cell）裡的頂點合成一個，變成一片的三角形丟掉。遠處的車、樹、影子用。
+ * 顏色、質感、面朝的方向不同的頂點只共用位置，邊界才會清楚也不會裂開
+ */
+export function simplify(geo, cell, posOnly = false) {
+  const P = geo.attributes.position, names = posOnly ? [] : Object.keys(geo.attributes).filter((k) => k !== 'position');
+  const N = geo.attributes.normal, C = geo.attributes.color, F = geo.attributes.fin;
+  const cells = new Map(), verts = new Map(), of = new Int32Array(P.count), out = [];
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ck = `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)}`;
+    let c = cells.get(ck);
+    if (!c) cells.set(ck, (c = { id: cells.size, x: 0, y: 0, z: 0, n: 0 }));
+    c.x += x;
+    c.y += y;
+    c.z += z;
+    c.n++;
+    let vk = c.id;
+    if (!posOnly) {
+      vk += `|${Math.round(N.getX(i) * 1.4)},${Math.round(N.getY(i) * 1.4)},${Math.round(N.getZ(i) * 1.4)}`;
+      if (C) vk += `|${Math.round(C.getX(i) * 7)},${Math.round(C.getY(i) * 7)},${Math.round(C.getZ(i) * 7)}`;
+      if (F) vk += `|${Math.round(F.getW(i) * 2)},${Math.round(F.getZ(i) * 4)}`;
+    }
+    let v = verts.get(vk);
+    if (!v) {
+      verts.set(vk, (v = { id: verts.size, i, c }));
+      out.push(v);
+    }
+    of[i] = v.id;
+  }
+  const idx = [], seen = new Set(), cnt = geo.index ? geo.index.count : P.count;
+  for (let i = 0; i < cnt; i += 3) {
+    const t = [0, 1, 2].map((k) => of[geo.index ? geo.index.getX(i + k) : i + k]), c = t.map((q) => out[q].c.id);
+    if (c[0] === c[1] || c[1] === c[2] || c[0] === c[2]) continue;
+    const m = c.indexOf(Math.min(...c)), key = `${c[m]},${c[(m + 1) % 3]},${c[(m + 2) % 3]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    idx.push(...t);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out.flatMap((v) => [v.c.x / v.c.n, v.c.y / v.c.n, v.c.z / v.c.n]), 3));
+  for (const k of names) {
+    const A = geo.attributes[k], S = A.itemSize, a = new A.array.constructor(out.length * S);
+    out.forEach((v, j) => {
+      for (let q = 0; q < S; q++) a[j * S + q] = A.array[v.i * S + q];
+    });
+    g.setAttribute(k, new THREE.BufferAttribute(a, S, A.normalized));
+  }
+  g.setIndex(idx);
+  return g;
+}
+/* 影子的替身：看不見、只投影子的簡單形狀 */
+export const casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export function caster(geo) {
+  const m = new THREE.Mesh(geo, casterMat);
+  m.castShadow = true;
+  return m;
+}
+
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _t = new THREE.Vector3();
 const MIR = new THREE.Matrix4().makeScale(-1, 1, 1);
 export function mat4(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
@@ -217,6 +324,7 @@ const bumps = (list, s) => {
   for (const [z, a, l] of list) v += a * Math.exp(-(((s - z) / l) ** 2));
   return v;
 };
+const LIFT = () => (DET < 1 ? 1 + (1 - DET) * 3 : 1);
 export class Skin {
   constructor(o) {
     this.z0 = o.z0;
@@ -381,13 +489,14 @@ export class Skin {
     const out = [this.z0, this.z1];
     const n = Math.ceil((this.z1 - this.z0) / step);
     for (let k = 1; k < n; k++) out.push(lerp(this.z0, this.z1, k / n));
-    for (let k = 1; k < 6; k++) {
-      const c = 1 - Math.cos((k / 6) * (Math.PI / 2));
+    const ne = sg(6, 3), na = sg(18, 7);
+    for (let k = 1; k < ne; k++) {
+      const c = 1 - Math.cos((k / ne) * (Math.PI / 2));
       out.push(this.z1 - this.front[0] * c, this.z0 + this.back[0] * c);
     }
     const arc = [];
     for (const A of this.arches) {
-      for (let k = 0; k <= 18; k++) arc.push(A.z + A.r * Math.cos((k / 18) * Math.PI));
+      for (let k = 0; k <= na; k++) arc.push(A.z + A.r * Math.cos((k / na) * Math.PI));
       arc.push(A.z - A.r - 0.002, A.z + A.r + 0.002);
     }
     // 輪拱附近只留圓弧上的取樣點
@@ -401,8 +510,8 @@ export class Skin {
    * o.key 可以是函式 (t) => 材質代號，做雙色車身（t = 0.3 是腰線）
    */
   shell(o = {}) {
-    const S = this.stations(o.step || 0.13);
-    const nl = o.low || 4, nu = o.up || 13;
+    const S = this.stations((o.step || 0.13) / DET);
+    const nl = sg(o.low || 4, 2), nu = sg(o.up || 13, 6);
     const T = [];
     for (let k = 0; k <= nl; k++) T.push((k / nl) * this.TB);
     for (let k = 1; k <= nu; k++) T.push(this.TB + (k / nu) * (1 - this.TB));
@@ -458,7 +567,7 @@ export class Skin {
       }
     }
     // 車頭、車尾的面
-    const NX = 6;
+    const NX = sg(6, 4);
     for (const [col, dir] of [[cols[0], -1], [cols[cols.length - 1], 1]]) {
       const b0 = pos.length / 3;
       for (const t of T) {
@@ -569,7 +678,8 @@ export class Skin {
         1 - r ** 2.5,
       ];
     };
-    return this._grid(view, o.sg || 1, o.nu || 8, o.nv || 6, f, o.off == null ? 0.007 : o.off, o.bulge);
+    // 分段少的時候貼片中間會陷進車殼，要浮高一點
+    return this._grid(view, o.sg || 1, sg(o.nu || 8, 4), sg(o.nv || 6, 3), f, (o.off == null ? 0.007 : o.off) * LIFT(), o.bulge);
   }
   // 橢圓貼片
   disc(view, a, b, ra, rb = ra, o = {}) {
@@ -580,7 +690,7 @@ export class Skin {
     const P = o.smooth === false ? pts : [];
     if (o.smooth !== false) {
       const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], 0)), !!o.closed, 'catmullrom', o.tension == null ? 0.15 : o.tension);
-      const N = o.n || pts.length * 5;
+      const N = sg(o.n || pts.length * 5, 3);
       for (let k = 0; k <= N; k++) {
         const v = c.getPoint(k / N);
         P.push([v.x, v.y]);
@@ -594,7 +704,7 @@ export class Skin {
       const l = Math.hypot(dx, dy) || 1;
       return [P[i][0] - (dy / l) * (v - 0.5) * w, P[i][1] + (dx / l) * (v - 0.5) * w, 1 - Math.abs(v * 2 - 1)];
     };
-    return this._grid(view, o.sg || 1, n, o.bulge ? 4 : 1, f, o.off == null ? 0.005 : o.off, o.bulge);
+    return this._grid(view, o.sg || 1, n, o.bulge ? sg(4, 2) : 1, f, (o.off == null ? 0.005 : o.off) * LIFT(), o.bulge);
   }
 }
 

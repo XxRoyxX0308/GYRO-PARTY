@@ -18,7 +18,7 @@ export const ITEM_INFO = {
 };
 
 const std = (color, roughness, metalness = 0, o) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
-const coat = (color, o) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, ...o });
+const coat = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: 0.14, ...o });
 const add = (color, opacity, o) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, ...o });
 const M = {
   white: coat(0xf7f5ef),
@@ -32,7 +32,7 @@ const M = {
   chrome: std(0xf0f3f7, 0.1, 1),
   copper: std(0xd9783a, 0.22, 0.95),
   olive: std(0x5c7a3a, 0.6),
-  glove: coat(0xe31b2e, { roughness: 0.45, clearcoatRoughness: 0.12 }),
+  glove: coat(0xe31b2e, { roughness: 0.2 }),
   spring: coat(0x3fe27a, { emissive: 0x0f7a35, emissiveIntensity: 0.45 }),
   redLight: std(0xff2a2a, 0.3, 0, { emissive: 0xff0a0a, emissiveIntensity: 2 }),
   cyan: std(0x8ff4ff, 0.2, 0, { emissive: 0x35d8ff, emissiveIntensity: 1.3 }),
@@ -197,7 +197,7 @@ function makeBoxTex() {
 export function itemBoxModel() {
   if (!boxMat) {
     const map = makeBoxTex();
-    boxMat = new THREE.MeshPhysicalMaterial({ map, transparent: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.38, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, envMap: envNow || studioEnv() });
+    boxMat = new THREE.MeshStandardMaterial({ map, transparent: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.38, roughness: 0.1, envMap: envNow || studioEnv() });
   }
   const g = new THREE.Group();
   const m = new THREE.Mesh(geo('itemBox', () => rbox(1.5, 1.5, 1.5, 0.2, 3)), boxMat);

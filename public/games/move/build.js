@@ -84,29 +84,6 @@ export function rbox(w, h, d, r = 0.05, s = 2) {
   g.setIndex(CH.idx);
   return g;
 }
-// 圓球狀的多面體：共用頂點（three 內建的每個面都各存一份，頂點多 6 倍）
-const icoCache = new Map();
-export function ico(r, d = 0) {
-  if (!icoCache.has(d)) {
-    const src = new THREE.IcosahedronGeometry(1, d).attributes.position, map = new Map(), pos = [], idx = [];
-    for (let i = 0; i < src.count; i++) {
-      const p = [src.getX(i), src.getY(i), src.getZ(i)], k = p.map((q) => q.toFixed(3)).join();
-      if (!map.has(k)) {
-        map.set(k, map.size);
-        pos.push(...p);
-      }
-      idx.push(map.get(k));
-    }
-    icoCache.set(d, [pos, idx]);
-  }
-  const [pos, idx] = icoCache.get(d);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((q) => q * r), 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
-  g.setIndex(idx);
-  return g;
-}
 // 六個面照順序排、每面貼圖 0~1（紙箱、積木要用）
 export const faceBox = (w, h, d, r) => K.rbox(w, h, d, r, 1);
 export const C = (c) => new THREE.Color(c);
@@ -251,7 +228,7 @@ export class Model {
       if (!SOLID.has(key)) this.built.push([key, mergeGeos(list)]);
       else {
         const { roughness, metalness = 0, glow = 0 } = FINISH[key];
-        for (const p of key === 'leaf' ? list.flatMap((q) => [q, { ...q, geo: backside(q.geo) }]) : list) {
+        for (const p of key === 'leaf' ? list.flatMap((q) => [q, { ...q, geo: K.backside(q.geo) }]) : list) {
           solid.push(p);
           fin.push([p.geo.attributes.position.count, Math.round(roughness * 255), Math.round(metalness * 255), glow * 255]);
         }
@@ -283,14 +260,6 @@ export class Model {
     }
     return g;
   }
-}
-// 同一片葉子的背面：面反過來、法向量不變（背光那面才不會發黑）
-function backside(geo) {
-  const g = new THREE.BufferGeometry(), src = geo.index ? geo.index.array : Array.from({ length: geo.attributes.position.count }, (_, i) => i), idx = [];
-  for (const k of ['position', 'normal', 'uv', 'color']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]);
-  for (let i = 0; i < src.length; i += 3) idx.push(src[i], src[i + 2], src[i + 1]);
-  g.setIndex(idx);
-  return g;
 }
 const modelCache = new Map();
 export function cached(key, make) {

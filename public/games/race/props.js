@@ -3,7 +3,7 @@
  * 每個函式回傳一個帶頂點顏色的幾何，world.js 再用 InstancedMesh 一次畫很多個
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { TAU, ball, box, clamp, cyl, cylX, cylZ, lathe, lerp, mat4, mergeGeos, pipe, plate, rbox, ring, smooth } from './meshkit.js';
+import { TAU, ball, box, clamp, cyl, cylX, cylZ, ico, lathe, lerp, mat4, mergeGeos, pipe, plate, rbox, ring, smooth, withDetail } from './meshkit.js';
 
 const C = (c) => new THREE.Color(c);
 function rng(s) {
@@ -95,7 +95,7 @@ function foliage(blobs, cLow, cHigh, seed = 1, cy = null) {
   }
   const c0 = C(cLow), c1 = C(cHigh);
   return blobs.map(([x, y, z, s]) => {
-    const g = new THREE.IcosahedronGeometry(s, s > 1.3 ? 2 : 1);
+    const g = ico(s, 1);
     const p = g.attributes.position, n = g.attributes.normal;
     const col = new Float32Array(p.count * 3);
     const v = new THREE.Vector3(), w = new THREE.Vector3(), o = new THREE.Color();
@@ -135,7 +135,7 @@ export function bush(low = '#2f6d2c', high = '#86c552', flowers) {
     const r = rng(3);
     for (let i = 0; i < 9; i++) {
       const [x, y, z, s] = b[i % 4], a = r() * TAU, e = 0.3 + r() * 0.9;
-      list.push(part(new THREE.IcosahedronGeometry(0.12, 0), flowers, x + Math.cos(a) * Math.cos(e) * s, y + Math.sin(e) * s * 0.9, z + Math.sin(a) * Math.cos(e) * s));
+      list.push(part(ico(0.13, 0), flowers, x + Math.cos(a) * Math.cos(e) * s, y + Math.sin(e) * s * 0.9, z + Math.sin(a) * Math.cos(e) * s));
     }
   }
   return model(list);
@@ -146,8 +146,8 @@ export function flower() {
   for (let k = 0; k < 3; k++) {
     const x = [0, 0.32, -0.26][k], z = [0, 0.2, 0.28][k], h = [0.5, 0.36, 0.4][k];
     list.push(part(cyl(0.02, 0.025, h, 4), '#4f9a3a', x, h / 2, z));
-    for (let i = 0; i < 5; i++) list.push(part(new THREE.CircleGeometry(0.1, 5).rotateX(-Math.PI / 2).translate(0.11, 0, 0), '#ffffff', x, h + 0.01, z, 0, (i / 5) * TAU, 0.25));
-    list.push(part(new THREE.IcosahedronGeometry(0.055, 0), '#ffe08a', x, h + 0.03, z));
+    for (let i = 0; i < 5; i++) list.push(part(new THREE.CircleGeometry(0.11, 3).rotateX(-Math.PI / 2).translate(0.11, 0, 0), '#ffffff', x, h + 0.01, z, 0, (i / 5) * TAU, 0.25));
+    list.push(part(new THREE.OctahedronGeometry(0.06, 0), '#ffe08a', x, h + 0.03, z));
   }
   return model(list);
 }
@@ -218,7 +218,7 @@ export function palm() {
 /* 仙人掌：有稜的柱子、彎上去的手臂、頭上開花 */
 function cactusLimb(path, r) {
   const c = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
-  const N = 5, R = 14;
+  const N = 4, R = 10;
   const pos = [], col = [], idx = [];
   const lo = C('#2c6f45'), hi = C('#7fbf5e');
   const fr = c.computeFrenetFrames(N, false);
@@ -298,7 +298,7 @@ export function deadTree() {
 // 被好幾個平面切過的石頭：有大塊的平整切面，不是一團刺刺的
 export function rock(seed, base = '#8f8a80', top = '#b5b0a4', o = {}) {
   const r = rng(seed * 977 + 13);
-  const g = new THREE.IcosahedronGeometry(1, 3);
+  const g = new THREE.IcosahedronGeometry(1, 2);
   const planes = [];
   for (let i = 0; i < (o.cuts || 13); i++) {
     const n = new THREE.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize();
@@ -336,7 +336,7 @@ export function hoodoo(seed) {
     y += h;
   }
   prof.push([0, y + 0.01]);
-  const g = lathe(prof, 13);
+  const g = withDetail(1, () => lathe(prof, 13)); // 下面要用到剛好 13 段
   const p = g.attributes.position;
   const wob = [];
   for (let i = 0; i <= 13; i++) wob.push(0.82 + r() * 0.36);
@@ -372,7 +372,7 @@ export function obsidian() {
 }
 // 漂浮的火山岩：上面黑、底部熔岩發光
 export function lavaRock(seed) {
-  const g = new THREE.IcosahedronGeometry(1, 3);
+  const g = new THREE.IcosahedronGeometry(1, 2);
   const r = rng(seed * 71 + 5);
   const p = g.attributes.position, v = new THREE.Vector3();
   const planes = [];
@@ -400,13 +400,13 @@ export function cloud(seed) {
   const r = rng(seed * 53 + 3);
   const top = C('#ffffff'), low = C('#aebfe8');
   const blobs = [[0, 0.32, 0, 0.62]];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TAU + r() * 0.5, d = 0.55 + r() * 0.4;
-    blobs.push([Math.cos(a) * d * 1.25, 0.1 + r() * 0.16, Math.sin(a) * d * 0.8, 0.3 + r() * 0.24]);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + r() * 0.5, d = 0.55 + r() * 0.4;
+    blobs.push([Math.cos(a) * d * 1.25, 0.1 + r() * 0.16, Math.sin(a) * d * 0.8, 0.36 + r() * 0.24]);
   }
   blobs.push([0.35, 0.6, 0.1, 0.4], [-0.42, 0.5, -0.05, 0.36]);
   return model(blobs.map(([x, y, z, s]) => {
-    const g = new THREE.IcosahedronGeometry(s, s > 0.45 ? 3 : 2);
+    const g = ico(s, s > 0.6 ? 2 : 1);
     const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
@@ -430,7 +430,7 @@ export function island(seed) {
   wob[R] = wob[0];
   wob2[R] = wob2[0];
   const shape = (pts, fn) => {
-    const g = lathe(pts, R);
+    const g = withDetail(1, () => lathe(pts, R));
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const s = Math.floor(i / pts.length);
@@ -460,7 +460,7 @@ export function waterfall() {
 export function balloon(c1, c2) {
   const seg = 24;
   const prof = [[0.75, -7.2], [1.7, -5.9], [3.6, -3.4], [5.3, -0.6], [5.95, 1.7], [5.5, 3.9], [4.0, 5.6], [2.0, 6.55], [0, 6.85]];
-  const env = lathe(prof, seg);
+  const env = withDetail(1, () => lathe(prof, seg));
   const p = env.attributes.position;
   const A = C(c1), B = C(c2), W = C('#fff6e0');
   for (let i = 0; i < p.count; i++) {
@@ -503,7 +503,7 @@ export function personHead(pose) {
   return model([part(ball(0.19, 11, 8), '#ffffff', 0, 0.9, 0), hand(1, pose < 2), hand(-1, pose < 1)]);
 }
 export function personHair() {
-  return model([part(new THREE.SphereGeometry(0.21, 11, 6, 0, TAU, 0, 1.75), '#ffffff', 0, 0.92, -0.035, -0.32, 0, 0)]);
+  return model([part(new THREE.SphereGeometry(0.21, 8, 3, 0, TAU, 0, 1.75), '#ffffff', 0, 0.92, -0.035, -0.32, 0, 0)]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -675,7 +675,7 @@ export function sailboat(c1, c2 = '#ffffff') {
 /* 沙灘傘 + 躺椅 */
 export function beachSet(c1, c2 = '#ffffff', c3 = '#ffd23f') {
   const n = 16;
-  const um = lathe([[1.95, -0.08], [1.9, 0], [1.5, 0.34], [0.8, 0.62], [0, 0.74]], n).toNonIndexed();
+  const um = withDetail(1, () => lathe([[1.95, -0.08], [1.9, 0], [1.5, 0.34], [0.8, 0.62], [0, 0.74]], n)).toNonIndexed();
   const p = um.attributes.position, col = new Float32Array(p.count * 3);
   for (let t = 0; t < p.count; t += 3) {
     const x = p.getX(t) + p.getX(t + 1) + p.getX(t + 2), z = p.getZ(t) + p.getZ(t + 1) + p.getZ(t + 2);
@@ -738,7 +738,7 @@ export function truss(H, w = 0.9, col = '#cfd4dc', r = 0.065) {
 /* 充氣拱門（存檔點）：跨 2*hw 寬、高 H，一節一節彩色 */
 export function inflatableArch(hw, H, c1, c2, r = 0.72) {
   const c = new THREE.CatmullRomCurve3([[-hw, 0, 0], [-hw, H * 0.5, 0], [-hw * 0.93, H * 0.86, 0], [-hw * 0.7, H, 0], [0, H * 1.03, 0], [hw * 0.7, H, 0], [hw * 0.93, H * 0.86, 0], [hw, H * 0.5, 0], [hw, 0, 0]].map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-  const S = 72, R = 14;
+  const S = 72, R = 8;
   let g = new THREE.TubeGeometry(c, S, r, R, false);
   const p = g.attributes.position;
   for (let i = 0; i <= S; i++) {

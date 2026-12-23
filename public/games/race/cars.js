@@ -6,7 +6,7 @@
  * 每種車的幾何只建一次（跟顏色無關），之後換顏色、換玩家都直接共用
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { Kit, Skin, TAU, ball, box, cyl, cylX, cylZ, fin, lathe, lerp, mat4, pipe, rbox, ring, slab, studioEnv } from './meshkit.js';
+import { Kit, Skin, TAU, backside, ball, box, cyl, cylX, cylZ, fin, lathe, lerp, mat4, mergeGeos, pipe, rbox, ring, simplify, slab, studioEnv, withDetail, caster } from './meshkit.js';
 
 export const CARS = [
   { id: 'bolt', num: '7', name: '閃電跑車', en: 'BOLT', desc: '低趴跑車，極速最快', spd: 5, acc: 3, hdl: 3, wt: 2, radius: 1.3 },
@@ -80,45 +80,95 @@ function flameTexture() {
   return flameTex;
 }
 
+/*
+ * 每一種質感：[顏色, 粗糙度, 金屬感, 發光, 車漆]
+ * 全部寫在頂點上、共用一個材質，整台車才只要畫幾次（以前一種質感畫一次，一台要三十幾次）
+ * 車漆：1 = 玩家的顏色、0.5 = 深一點的玩家顏色
+ */
+const KEYS = {
+  paint: ['#ffffff', 0.13, 0, 0, 1],
+  paintD: ['#ffffff', 0.13, 0, 0, 0.5],
+  white: ['#f3f1ea', 0.13, 0],
+  black: ['#101014', 0.13, 0],
+  matte: ['#232328', 0.78, 0],
+  under: ['#0c0c0f', 0.95, 0],
+  seam: ['#0c0c0f', 0.95, 0], // 板縫（遠看時不畫）
+  glass: ['#0d1622', 0.04, 0.25],
+  chrome: ['#eef1f5', 0.09, 1],
+  metal: ['#8e949e', 0.34, 0.9],
+  steel: ['#3c4048', 0.42, 0.8],
+  rim: ['#dfe3e9', 0.2, 0.92],
+  rimD: ['#2b2d33', 0.3, 0.8],
+  tire: ['#1b1b1e', 0.88, 0],
+  head: ['#fff6dc', 0.15, 0, 0.36],
+  tail: ['#ff1a2c', 0.2, 0, 0.44],
+  amber: ['#ffa818', 0.2, 0, 0.34],
+  glow: ['#ff8a30', 0.5, 0, 0.9],
+  gold: ['#e0a63c', 0.24, 0.95],
+  yellow: ['#ffc928', 0.4, 0],
+  red: ['#d8202c', 0.42, 0],
+  orange: ['#ff7a22', 0.5, 0],
+  suit: ['#2b3040', 0.8, 0],
+  leather: ['#8a4f2c', 0.6, 0],
+  wood: ['#b27b45', 0.7, 0],
+  cream: ['#f1e4c6', 0.55, 0],
+};
+const GLOW = 2.6; // 發光最亮的倍率
+const solidShader = (sh) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec4 fin;\nvarying vec3 vFin;\nuniform vec3 uPaint, uPaintD;')
+    .replace('#include <color_vertex>', '#include <color_vertex>\nvFin = fin.xyz;\nif (fin.w > 0.75) vColor.rgb = uPaint;\nelse if (fin.w > 0.25) vColor.rgb = uPaintD;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vFin;')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;')
+    .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vFin.z * ${GLOW.toFixed(1)};\n#include <opaque_fragment>`);
+};
 function makeMats(colorHex, def) {
   const c = new THREE.Color(colorHex);
   const hsl = {};
   c.getHSL(hsl);
+  const std = (o) => new THREE.MeshStandardMaterial({ metalness: 0, ...o });
+  const solid = std({ vertexColors: true });
   // 亮光漆會反射天空而變淡，底漆先調深、調飽和，看起來才是玩家的顏色
-  c.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), hsl.l * 0.8);
-  const std = (color, roughness, metalness = 0, o) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
-  // 烤漆：底漆 + 透明亮光漆
-  const coat = (color, o) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.8, ...o });
-  return {
-    paint: coat(c),
-    paintD: coat(new THREE.Color().setHSL(hsl.h, hsl.s * 0.92, hsl.l * 0.58)),
-    white: coat(0xf3f1ea, { metalness: 0 }),
-    black: coat(0x101014, { metalness: 0, roughness: 0.5 }),
-    matte: std(0x232328, 0.78),
-    under: std(0x0c0c0f, 0.95, 0, { side: THREE.DoubleSide, envMapIntensity: 0.25 }),
-    glass: std(0x0d1622, 0.04, 0.25, { envMapIntensity: 1.5 }),
-    clear: new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.24, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false, envMapIntensity: 1.6 }),
-    chrome: std(0xeef1f5, 0.09, 1, { envMapIntensity: 1.25 }),
-    metal: std(0x8e949e, 0.34, 0.9),
-    steel: std(0x3c4048, 0.42, 0.8),
-    rim: std(0xdfe3e9, 0.2, 0.92),
-    rimD: std(0x2b2d33, 0.3, 0.8),
-    tire: std(0x1b1b1e, 0.88, 0, { envMapIntensity: 0.6 }),
-    head: std(0xffffff, 0.15, 0, { emissive: 0xfff4d6, emissiveIntensity: 0.95 }),
-    tail: std(0xff2436, 0.2, 0, { emissive: 0xff1226, emissiveIntensity: 1.15 }),
-    amber: std(0xffb52a, 0.2, 0, { emissive: 0xffa000, emissiveIntensity: 0.9 }),
-    glow: std(0xffb060, 0.5, 0, { emissive: 0xff7a18, emissiveIntensity: 2.4 }),
-    gold: std(0xe0a63c, 0.24, 0.95),
-    yellow: std(0xffc928, 0.4),
-    red: std(0xd8202c, 0.42),
-    orange: std(0xff7a22, 0.5),
-    suit: std(0x2b3040, 0.8),
-    leather: std(0x8a4f2c, 0.6),
-    wood: std(0xb27b45, 0.7),
-    cream: std(0xf1e4c6, 0.55),
-    num: std(0xffffff, 0.45, 0, { map: numberTexture(def.num), alphaTest: 0.5 }),
-    flames: std(0xffffff, 0.35, 0, { map: def.id === 'rod' ? flameTexture() : null, alphaTest: 0.5 }),
+  const u = { uPaint: { value: c.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), hsl.l * 0.8) }, uPaintD: { value: new THREE.Color().setHSL(hsl.h, hsl.s * 0.92, hsl.l * 0.58) } };
+  solid.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    solidShader(sh);
   };
+  return {
+    solid,
+    clear: std({ color: 0xcfe9ff, roughness: 0.03, transparent: true, opacity: 0.24, depthWrite: false, envMapIntensity: 1.6 }),
+    num: std({ roughness: 0.45, map: numberTexture(def.num), alphaTest: 0.5 }),
+    flames: std({ roughness: 0.35, map: def.id === 'rod' ? flameTexture() : null, alphaTest: 0.5 }),
+  };
+}
+/* 把一組零件合成 [[材質, 幾何], ...]：不透明、沒貼圖的全部併成一塊 solid */
+const colorOf = new Map(Object.entries(KEYS).map(([k, v]) => [k, new THREE.Color(v[0])]));
+function bake(k, far) {
+  const solid = [], fins = [], out = [];
+  for (const [key, list] of k.parts) {
+    if (far && (!KEYS[key] || key === 'seam')) continue;
+    if (!KEYS[key]) {
+      out.push([key, mergeGeos(list)]);
+      continue;
+    }
+    const [, r, m, g = 0, p = 0] = KEYS[key];
+    for (const q of list) {
+      if (far) {
+        q.geo.computeBoundingSphere();
+        if (q.geo.boundingSphere.radius < 0.14) continue; // 太小的零件遠看只剩碎片
+      }
+      solid.push({ ...q, color: colorOf.get(key) });
+      fins.push([q.geo.attributes.position.count, r * 255, m * 255, g * 255, p * 255]);
+    }
+  }
+  const g = mergeGeos(solid), a = new Uint8Array(g.attributes.position.count * 4);
+  let o = 0;
+  for (const [n, ...v] of fins) for (let i = 0; i < n; i++, o += 4) a.set(v.map(Math.round), o);
+  g.setAttribute('fin', new THREE.BufferAttribute(a, 4, true));
+  g.deleteAttribute('uv');
+  return [['solid', g], ...out];
 }
 
 /* ------------------------------------------------------------------ */
@@ -129,6 +179,7 @@ function shell(k, S, key = 'paint', o = {}) {
   const r = S.shell({ key, ...o });
   for (const [m, g] of r.shell) k.push(m, g);
   k.push('under', r.under);
+  k.push('under', backside(r.under)); // 從輪拱、車底兩邊都看得到
 }
 // 投影貼片，左右對稱（view = side 時兩側各一片；其他視角把橫向座標反過來）
 function both(k, key, S, view, corners, o = {}) {
@@ -142,7 +193,7 @@ function lines(k, key, S, view, pts, w, o = {}) {
   else k.push(key, S.line(view, pts.map(([a, b]) => [-a, b]), w, o));
 }
 // 板縫
-const seam = (k, S, view, pts, o) => lines(k, 'under', S, view, pts, 0.024, { off: 0.0085, ...o });
+const seam = (k, S, view, pts, o) => lines(k, 'seam', S, view, pts, 0.024, { off: 0.0085, ...o });
 // 玻璃：外面一圈黑框、裡面玻璃
 function pane(k, S, view, c, o = {}) {
   const cx = c.reduce((a, p) => a + p[0], 0) / 4, cy = c.reduce((a, p) => a + p[1], 0) / 4;
@@ -193,8 +244,8 @@ function driver(k, x, y, z, s = 1, o = {}) {
   k.at(mat4(x, y, z, o.rx || 0, 0, 0, s), () => {
     k.add(o.helmet || 'white', ball(0.2, 22, 16), 0, 0, 0, 0, 0, 0, 1, 1.02, 1.12);
     k.add('paint', ring(0.2, 0.022, 6, 26), 0, 0.012, -0.012, 0, Math.PI / 2, 0, 1.13, 1.04, 1);
-    k.add('black', new THREE.SphereGeometry(0.206, 20, 8, -0.95 + Math.PI / 2, 1.9, 1.18, 0.62), 0, 0, 0.004, 0, 0, 0, 1, 1.02, 1.13);
-    k.add('glass', new THREE.SphereGeometry(0.21, 20, 8, -0.82 + Math.PI / 2, 1.64, 1.26, 0.46), 0, 0, 0.004, 0, 0, 0, 1, 1.02, 1.13);
+    k.add('black', new THREE.SphereGeometry(0.206, 10, 4, -0.95 + Math.PI / 2, 1.9, 1.18, 0.62), 0, 0, 0.004, 0, 0, 0, 1, 1.02, 1.13);
+    k.add('glass', new THREE.SphereGeometry(0.21, 10, 4, -0.82 + Math.PI / 2, 1.64, 1.26, 0.46), 0, 0, 0.004, 0, 0, 0, 1, 1.02, 1.13);
     if (o.body === false) return;
     k.add('suit', ball(0.24, 16, 10), 0, -0.4, -0.05, 0.1, 0, 0, 1.12, 1.2, 0.72);
     k.add('paint', rbox(0.34, 0.05, 0.02, 0.01, 1), 0, -0.3, 0.125, -0.12, 0, 0);
@@ -208,11 +259,11 @@ function coilover(k, a, b, r = 0.09, key = 'yellow') {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
   const L = A.distanceTo(B), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
   const pts = [];
-  for (let i = 0; i <= 60; i++) {
-    const t = i / 60;
+  for (let i = 0; i <= 30; i++) {
+    const t = i / 30;
     pts.push(new THREE.Vector3(Math.cos(t * TAU * 5) * r, L * (0.12 + t * 0.62), Math.sin(t * TAU * 5) * r));
   }
-  const spring = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, r * 0.24, 5);
+  const spring = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, r * 0.24, 3);
   const m = new THREE.Matrix4().compose(A, q, new THREE.Vector3(1, 1, 1));
   const M2 = new THREE.Matrix4().makeScale(-1, 1, 1).multiply(m);
   for (const mm of [m, M2]) {
@@ -366,7 +417,7 @@ const BUILDERS = {
     for (let i = 0; i < 3; i++) k.push('steel', S.line('front', [[-0.44, 0.235 + i * 0.045], [0.44, 0.235 + i * 0.045]], 0.012, { off: 0.012, n: 12 }));
     both(k, 'black', S, 'top', [[0.44, 1.92], [0.79, 1.72], [0.82, 1.5], [0.6, 1.74]], { round: 9 });
     both(k, 'head', S, 'top', [[0.5, 1.88], [0.78, 1.7], [0.795, 1.6], [0.6, 1.76]], { round: 5, off: 0.013, bulge: 0.012 });
-    both(k, 'black', S, 'top', [[0.3, 1.16], [0.5, 1.12], [0.44, 1.44], [0.32, 1.46]], { round: 6 });
+    both(k, 'black', S, 'top', [[0.3, 1.16], [0.5, 1.12], [0.44, 1.44], [0.32, 1.46]], { round: 6, off: 0.02 });
     k.add('black', slab([[-0.82, 0], [-0.62, 0.3], [0, 0.42], [0.62, 0.3], [0.82, 0], [0.8, -0.2], [-0.8, -0.2]], 0.035), 0, 0.155, 1.9);
     // 側面：車門線、進氣口、側裙
     seam(k, S, 'side', [[0.78, 0.68], [0.72, 0.36], [0.55, 0.26], [-0.3, 0.26], [-0.5, 0.42], [-0.56, 0.74]], { n: 30 });
@@ -484,7 +535,7 @@ const BUILDERS = {
     // 泡泡座艙：透明圓罩、駕駛、座椅
     k.push('under', S.disc('top', 0, -0.06, 0.62, 0.68));
     k.add('chrome', ring(0.66, 0.035, 8, 40), 0, 1.09, -0.06, Math.PI / 2 + 0.0, 0, 0, 1, 1.08, 1);
-    k.add('clear', new THREE.SphereGeometry(0.66, 30, 14, 0, TAU, 0, Math.PI / 2), 0, 1.09, -0.06, 0, 0, 0, 1, 1.12, 1.08);
+    k.add('clear', new THREE.SphereGeometry(0.66, 20, 8, 0, TAU, 0, Math.PI / 2), 0, 1.09, -0.06, 0, 0, 0, 1, 1.12, 1.08);
     k.add('leather', rbox(0.62, 0.5, 0.16, 0.08), 0, 1.16, -0.38, -0.14, 0, 0);
     driver(k, 0, 1.52, -0.12, 1.02);
     // 大眼睛
@@ -760,7 +811,7 @@ const BUILDERS = {
     // 座艙罩與駕駛
     k.push('under', S.patch('top', [[-0.3, -0.42], [0.3, -0.42], [0.24, 0.78], [-0.24, 0.78]], { round: 3, nv: 10 }));
     k.at(mat4(0, 1.2, 0.14, 0.13, 0, 0), () => {
-      k.add('clear', new THREE.SphereGeometry(0.34, 26, 14, 0, TAU, 0, Math.PI / 2), 0, 0, 0, 0, 0, 0, 1, 1.42, 2.1);
+      k.add('clear', new THREE.SphereGeometry(0.34, 16, 8, 0, TAU, 0, Math.PI / 2), 0, 0, 0, 0, 0, 0, 1, 1.42, 2.1);
       k.add('chrome', ring(0.34, 0.026, 7, 38), 0, 0.01, 0, Math.PI / 2, 0, 0, 1, 2.1, 1);
       k.add('chrome', ring(0.335, 0.018, 6, 24, Math.PI), 0, 0, 0.2, 0, 0, 0, 0.98, 1.4, 1);
     });
@@ -898,34 +949,46 @@ const BUILDERS = {
 /* ------------------------------------------------------------------ */
 /* 組裝                                                                 */
 /* ------------------------------------------------------------------ */
-const CASTERS = new Set(['paint', 'white', 'black', 'matte', 'tire', 'steel']); // 只讓大塊的零件投影，省時間
+const DETAIL = 0.45; // 近看的精細度
 const TPL = new Map(); // 車型 → 建好的幾何（跟顏色無關，全部共用）
 const WHEELS = new Map();
 function wheelGeos(r, w, style, side) {
   const key = [r, w, style, side].join();
   if (!WHEELS.has(key)) {
-    const src = wheelKit(r, w, style), k = new Kit();
+    const src = withDetail(DETAIL, () => wheelKit(r, w, style)), k = new Kit();
     const m = side < 0 ? mat4(0, 0, 0, 0, 0, 0, -1, 1, 1) : null;
-    for (const [mat, g] of src.build()) k.push(mat, g, m);
-    WHEELS.set(key, k.build());
+    for (const [mat, list] of src.parts) for (const p of list) k.push(mat, p.geo, m ? (p.m ? m.clone().multiply(p.m) : m) : p.m);
+    WHEELS.set(key, bake(k)[0][1]);
   }
   return WHEELS.get(key);
 }
 function template(id) {
   if (!TPL.has(id)) {
     const c = { k: new Kit(), wheels: [] };
-    const anchors = BUILDERS[id](c);
-    TPL.set(id, { parts: c.k.build(), wheels: c.wheels, anchors });
+    const anchors = withDetail(DETAIL, () => BUILDERS[id](c));
+    const parts = bake(c.k);
+    // 遠看：車身、輪子合成一整塊再簡化；影子用更粗的
+    const f = { k: new Kit(), wheels: [] };
+    withDetail(0.25, () => {
+      BUILDERS[id](f);
+      for (const w of f.wheels) {
+        const m = mat4(w.x, w.r, w.z), h = w.w / 2;
+        f.k.push('tire', cylX(w.r, w.r, w.w, 40), m);
+        f.k.push('rim', cylX(w.r * 0.62, w.r * 0.62, w.w, 28), mat4(w.x + Math.sign(w.x) * h * 0.06, w.r, w.z));
+      }
+    });
+    const all = bake(f.k, true)[0][1];
+    TPL.set(id, { parts, wheels: c.wheels, anchors, far: simplify(all, 0.12), shadow: simplify(all, 0.45, true) });
   }
   return TPL.get(id);
 }
-
 /*
- * 回傳 { group, tilt, body, wheels, anchors, def, paint, setEnv(tex), dispose() }
+ * 回傳 { group, tilt, body, wheels, anchors, def, setEnv(tex), setFar(bool), dispose() }
  *   group：放在世界座標（位置 + 車頭方向）
  *   tilt ：依地面傾斜 / 甩尾時車尾甩出去
  *   body ：壓扁、跳躍蓄力時縮放
  *   setEnv：換場景時換反射用的環境貼圖
+ *   setFar：離鏡頭遠的時候換成簡化的整塊模型（每個分割畫面畫之前設定）
  */
 export function buildCar(id, colorHex) {
   const def = CAR_BY_ID[id] || CARS[0];
@@ -936,24 +999,26 @@ export function buildCar(id, colorHex) {
   group.add(tilt);
   tilt.add(body);
   const tpl = template(def.id);
-  const put = (parent, parts) => {
-    for (const [key, geo] of parts) {
-      const m = new THREE.Mesh(geo, M[key]);
-      if (key === 'clear') m.renderOrder = 2;
-      m.castShadow = CASTERS.has(key);
-      parent.add(m);
-    }
-  };
-  put(body, tpl.parts);
+  const near = [];
+  for (const [key, geo] of tpl.parts) {
+    const m = new THREE.Mesh(geo, M[key]);
+    if (key === 'clear') m.renderOrder = 2;
+    body.add(m);
+    near.push(m);
+  }
   const wheels = tpl.wheels.map((w) => {
     const pivot = new THREE.Group();
     pivot.position.set(w.x, w.r, w.z);
     body.add(pivot);
     const spin = new THREE.Group();
     pivot.add(spin);
-    put(spin, wheelGeos(w.r, w.w, w.style, Math.sign(w.x)));
+    spin.add(new THREE.Mesh(wheelGeos(w.r, w.w, w.style, Math.sign(w.x)), M.solid));
+    near.push(pivot);
     return { pivot, spin, front: w.front, r: w.r };
   });
+  const far = new THREE.Mesh(tpl.far, M.solid);
+  far.visible = false;
+  body.add(far, caster(tpl.shadow));
   const a = tpl.anchors;
   const V = (arr) => new THREE.Vector3(arr[0], arr[1], arr[2]);
   const anchors = {
@@ -977,8 +1042,12 @@ export function buildCar(id, colorHex) {
     body,
     wheels,
     anchors,
-    paint: M.paint,
     setEnv,
+    setFar(on) {
+      if (far.visible === on) return;
+      far.visible = on;
+      for (const m of near) m.visible = !on;
+    },
     dispose() {
       for (const m of Object.values(M)) m.dispose(); // 幾何、貼圖是共用的，不能丟
     },
