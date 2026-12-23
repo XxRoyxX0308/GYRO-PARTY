@@ -8,9 +8,8 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { HALF_W } from './levels.js';
-import { C, Model, TAU, V, ball, box, cachedMat, canvasTex, cloneFinish, cyl, finish, lerp, pipe, plate, rbox, seeded, textured } from './build.js';
-import { cloud, trafficCone } from '../race/props.js';
-import { buildCar } from '../race/cars.js';
+import { C, Model, TAU, V, ball, box, cachedMat, canvasTex, caster, cyl, fadeFinish, fadeKeep, finish, ico, lerp, pipe, plate, rbox, seeded, textured } from './build.js';
+import { trafficCone } from '../race/props.js';
 import * as I from './indoor.js';
 import * as O from './outdoor.js';
 import * as B from './obstacles.js';
@@ -26,10 +25,10 @@ const THICK = 0.14;
 /* 主題：天空、霧、光                                                      */
 /* ------------------------------------------------------------------ */
 export const THEMES = {
-  home: { bg: 0xc4e6f7, fog: [0xc4e6f7, 45, 130], hemi: [0xfff3e0, 0xc2a488, 0.85], sun: [0xffe9c6, 1.8] },
-  stairs: { bg: 0xc4e6f7, fog: [0xc4e6f7, 45, 130], hemi: [0xf3f7ff, 0xb0b0a8, 0.85], sun: [0xfff0d8, 1.75] },
-  street: { bg: 0xb5e2fa, fog: [0xb5e2fa, 50, 140], hemi: [0xe6f4ff, 0x9db07c, 0.8], sun: [0xffedc8, 1.9] },
-  truck: { bg: 0xb5e2fa, fog: [0xb5e2fa, 50, 140], hemi: [0xeef6ff, 0xb8a68a, 0.85], sun: [0xffedc8, 1.9] },
+  home: { bg: 0xc4e6f7, fog: [0xc4e6f7, 45, 130], hemi: [0xfff3e0, 0xc2a488, 1.9], sun: [0xffe9c6, 1.8] },
+  stairs: { bg: 0xc4e6f7, fog: [0xc4e6f7, 45, 130], hemi: [0xf3f7ff, 0xb0b0a8, 1.9], sun: [0xfff0d8, 1.75] },
+  street: { bg: 0xb5e2fa, fog: [0xb5e2fa, 50, 140], hemi: [0xe6f4ff, 0x9db07c, 1.85], sun: [0xffedc8, 1.9] },
+  truck: { bg: 0xb5e2fa, fog: [0xb5e2fa, 50, 140], hemi: [0xeef6ff, 0xb8a68a, 1.9], sun: [0xffedc8, 1.9] },
 };
 export function themeAt(lv, s) {
   return THEMES[lv.pieceAt(Math.max(0, Math.min(lv.total, s))).th] || THEMES.home;
@@ -146,6 +145,7 @@ const grass = () =>
       // 深淺不一的大片草皮（跨過邊界的要畫兩次才接得起來）
       const x = r() * 512, y = r() * 512, q = 50 + r() * 70, c = r() < 0.5 ? '98,164,62' : '140,200,92';
       for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+        if (x + dx + q < 0 || x + dx - q > 512 || y + dy + q < 0 || y + dy - q > 512) continue;
         const s = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q);
         s.addColorStop(0, `rgba(${c},0.55)`);
         s.addColorStop(1, `rgba(${c},0)`);
@@ -196,30 +196,6 @@ const bathTile = () =>
     }
     grout(g, 8, 'rgba(120,150,165,0.45)', 4);
   }, 1.6, { roughness: 0.2 });
-// 壁紙：小葉子花紋（白底，乘上牆的顏色）
-const paper = () =>
-  tileMat('paper', (g) => {
-    g.fillStyle = '#f4f4f4';
-    g.fillRect(0, 0, 512, 512);
-    const leaf = (x, y, a, s, c) => {
-      g.save();
-      g.translate(x, y);
-      g.rotate(a);
-      g.fillStyle = c;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.quadraticCurveTo(s * 0.42, -s * 0.5, 0, -s);
-      g.quadraticCurveTo(-s * 0.42, -s * 0.5, 0, 0);
-      g.fill();
-      g.restore();
-    };
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      const x = i * 128 + 64, y = j * 128 + (i % 2 ? 32 : 96);
-      for (const a of [-0.8, 0, 0.8]) leaf(x, y, a, a ? 38 : 48, '#ffffff');
-      leaf(x, y + 4, Math.PI, 18, '#dcdcdc');
-    }
-  }, 1.5, { roughness: 0.92 });
-
 // 草、花瓣：正反兩面都畫，但法向量不翻面（背光那面才不會發黑）
 function twoSided(geo) {
   const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, idx = [];
@@ -258,19 +234,14 @@ export function buildWorld(lv) {
   const veils = [], proxies = [];
   const proxyMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   function veil() {
-    const g = { mats: new Map(), alpha: 1, hit: false };
-    g.mat = (key) => {
-      if (!g.mats.has(key)) {
-        const m = cloneFinish(key);
-        g.mats.set(key, { m, base: m.opacity, tr: m.transparent });
-      }
-      return g.mats.get(key).m;
-    };
+    const g = { items: [], mats: new Map(), alpha: 1, hit: false };
     // 加入模型；block = 用來測試有沒有擋到的簡單形狀（世界座標）
     g.add = (M, block, o = {}) => {
-      const grp = M.group({ ...o, mat: g.mat });
-      // 變半透明時要比魚缸的水、玻璃晚畫，隔著牆才看得到它們
-      for (const m of grp.children) m.renderOrder = 5;
+      const grp = M.group(o);
+      [...M.geos()].forEach(([key], i) => {
+        const mesh = grp.children[i];
+        g.items.push({ mesh, key });
+      });
       root.add(grp);
       for (const b of block || []) {
         const p = new THREE.Mesh(b, proxyMat);
@@ -281,6 +252,36 @@ export function buildWorld(lv) {
     };
     veils.push(g);
     return g;
+  }
+  function setAlpha(g, a) {
+    const was = g.alpha < 1, now = a < 1;
+    g.alpha = a;
+    if (was !== now) for (const { mesh, key } of g.items) {
+      if (now && !g.mats.has(key)) g.mats.set(key, fadeFinish(key));
+      mesh.material = now ? g.mats.get(key) : finish(key);
+      mesh.renderOrder = now ? 5 : 0; // 變半透明時要比魚缸的水、玻璃晚畫，隔著牆才看得到它們
+    }
+    if (now) for (const m of g.mats.values()) m.opacity = a;
+  }
+  /* 影子：整個場景共用一個看不見的低面數替身（真的模型不進影子，不然每樣東西都要畫兩次） */
+  const cast = new Model();
+  const castGeo = (geo, m) => cast.add('matte', geo, null, m);
+  const castBox = (m, w, h, d, x = 0, y = h / 2, z = 0) => cast.at(m, () => cast.add('matte', box(w, h, d), null, x, y, z));
+  // 執行 fn 往 M 加零件，再用那些零件的外框當影子（太薄、太矮的不用）
+  const bb = new THREE.Box3(), bb1 = new THREE.Box3();
+  function solidShadow(M, fn) {
+    const from = new Map([...M.parts].map(([k, l]) => [k, l.length]));
+    fn();
+    bb.makeEmpty();
+    for (const [k, l] of M.parts) for (let i = from.get(k) || 0; i < l.length; i++) {
+      const { geo, m } = l[i];
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      bb1.copy(geo.boundingBox);
+      if (m) bb1.applyMatrix4(m);
+      bb.union(bb1);
+    }
+    const q = bb.getSize(V(0, 0, 0)), c = bb.getCenter(V(0, 0, 0));
+    if (Math.min(q.x, q.z) > 0.2 && q.y > 0.25) cast.add('matte', box(q.x * 0.9, q.y * 0.94, q.z * 0.9), null, c.x, c.y - q.y * 0.03, c.z);
   }
   const put = (M, o) => {
     const g = M.group(o);
@@ -389,9 +390,9 @@ export function buildWorld(lv) {
   let run = 0; // 每轉一個彎換一種壁紙
   const homeProf = (hw, c, room) => [
     [hw - 0.032, -0.06, 'satin', '#fdfaf3'], [hw - 0.032, 0.13, 'satin', '#fdfaf3'], [hw - 0.012, 0.155, 'satin', '#fbf6ec'], [hw - 0.012, 0.8, 'satin', '#fdfaf3'],
-    [hw - 0.045, 0.825, 'satin', '#fdfaf3'], [hw - 0.045, 0.86, 'satin', '#fdfaf3'], [hw - 0.01, 0.885, 'satin', '#fdfaf3'], [hw, 0.885, paper(), c],
+    [hw - 0.045, 0.825, 'satin', '#fdfaf3'], [hw - 0.045, 0.86, 'satin', '#fdfaf3'], [hw - 0.01, 0.885, 'satin', '#fdfaf3'], [hw, 0.885, 'matte', c],
     [hw, WALL_H - 0.12, 'satin', '#fdfaf3'], [hw - 0.05, WALL_H - 0.05, 'satin', '#fdfaf3'], [hw - 0.05, WALL_H, 'satin', '#f0e4cd'],
-    [hw + THICK + 0.05, WALL_H, 'satin', '#fdfaf3'], [hw + THICK + 0.05, WALL_H - 0.07, 'satin', '#e6dfd0'], [hw + THICK, WALL_H - 0.07, room ? 'matte' : O.sidingMat(), room || OUT.home], [hw + THICK, { abs: G - 0.1 }],
+    [hw + THICK + 0.05, WALL_H, 'satin', '#fdfaf3'], [hw + THICK + 0.05, WALL_H - 0.07, 'satin', '#e6dfd0'], [hw + THICK, WALL_H - 0.07, 'matte', room || OUT.home], [hw + THICK, { abs: G - 0.1 }],
   ];
   const stairProf = (hw) => [
     [hw - 0.03, -0.42, 'satin', '#4d6c74'], [hw - 0.03, 0.2, 'satin', '#5f838b'], [hw, 0.215, 'satin', '#8cc3b9'], [hw, 1.08, 'satin', '#4d6c74'],
@@ -541,25 +542,26 @@ export function buildWorld(lv) {
           M.add('satin', pipe(pts, 0.026, 3, 10), '#a8683a');
           if (straight) for (let s = a + 0.35; s < b; s += 0.9) M.at(onWall(s, side, hw, lv.gLin(s) + 0.92), () => M.add('metal', pipe([[0, -0.07, 0], [0, -0.07, 0.07], [0, -0.02, 0.09]], 0.009, 4, 6), '#aab2bd'));
         }
-        for (const [s, fn, k] of items) if (s >= a && s < b) M.at(onWall(s, side, hw - (P.th === 'home' ? 0.034 : 0.03), P.stairs ? lv.gStep(s) : P.y0), () => fn(M, k));
+        for (const [s, fn, k] of items) if (s >= a && s < b) solidShadow(M, () => M.at(onWall(s, side, hw - (P.th === 'home' ? 0.034 : 0.03), P.stairs ? lv.gStep(s) : P.y0), () => fn(M, k)));
         // 外牆的窗戶（那一側沒有房間才看得到）
         if (straight && !P.stairs && b - a > 1.6 && !roomAt((a + b) / 2, side)) M.at(frame((a + b) / 2, side * (hw + THICK), P.y0, side > 0 ? Math.PI : 0), () => O.win(M, 0, 1.35, 0.01, 0.9, 0.95, { shut: P.th === 'home' ? '#5f9fa6' : null, flowers: P.th === 'home' ? '#ff6f91' : null }));
         g.add(M, [wallProxy(a, b, side, hw, WALL_H, -0.3, (s) => lv.gLin(s))]);
+        castGeo(wallProxy(a, b, side, hw + THICK / 2, WALL_H - 0.07, -0.3, (s) => lv.gLin(s)));
       }
     }
   });
 
   /* ---- 走道的兩頭 ---- */
   const wallFill = (th, c) => (M, w, h, z, y) => {
-    M.add(th === 'home' ? paper() : 'matte', O.metreBox(0.15, h, w), th === 'home' ? c : '#fbf3e0', 0, y, z);
+    M.add('matte', box(0.15, h, w), th === 'home' ? c : '#fbf3e0', 0, y, z);
     M.add('satin', box(0.2, 0.04, w), '#f0e4cd', 0, y + h / 2, z);
   };
   if (indoor(first.th)) {
     // 起點後面的牆
     const hw = HALF_W[first.th], M = new Model(), g = veil();
     M.at(frame(EXT0 - 0.07, 0, first.y0), () => {
-      M.add(first.th === 'home' ? O.sidingMat() : O.brickMat(), O.metreBox(0.08, WALL_H - G + first.y0, hw * 2 + THICK * 2), OUT[first.th], -0.05, (WALL_H + G - first.y0) / 2, 0);
-      M.add(first.th === 'home' ? paper() : 'matte', O.metreBox(0.06, WALL_H, hw * 2), first.th === 'home' ? PAPER[0] : '#fbf3e0', 0.02, WALL_H / 2, 0);
+      M.add(first.th === 'home' ? 'matte' : O.brickMat(), O.metreBox(0.08, WALL_H - G + first.y0, hw * 2 + THICK * 2), OUT[first.th], -0.05, (WALL_H + G - first.y0) / 2, 0);
+      M.add('matte', box(0.06, WALL_H, hw * 2), first.th === 'home' ? PAPER[0] : '#fbf3e0', 0.02, WALL_H / 2, 0);
       M.add('satin', rbox(0.24, 0.08, hw * 2 + THICK * 2 + 0.1, 0.01, 1), '#fdfaf3', -0.02, WALL_H, 0);
       M.at([0.055, 0, 0, 0, Math.PI / 2, 0], () => {
         M.at([-0.6, 0, 0], () => I.aptDoor(M, 1));
@@ -577,7 +579,7 @@ export function buildWorld(lv) {
     const n = Math.max(1, Math.round((y - G) / 0.17)), h = (y - G) / n;
     for (let i = 0; i < n; i++) S.at(frame(s + 0.55 + i * 0.34, 0, y - h * (i + 0.5) - (n - i - 1) * h * 0.5), () => S.add('matte', box(i ? 0.36 : 1.1, h * (n - i), 2.9), i % 2 ? '#d9d0be' : '#e6decd', i ? 0 : -0.2, 0, 0));
     for (let i = 0; i < 7; i++) S.at(frame(s + 1.7 + n * 0.34 + i * 0.95, Math.sin(i * 0.9) * 0.25, G), () => S.add('matte', cyl(0.4, 0.42, 0.07, 9), i % 2 ? '#cfc6b4' : '#ddd5c4', 0, 0.02, 0, 0, i, 0, 1, 1, 1.3));
-    put(S, { cast: false });
+    put(S);
     for (let i = 0; i < 9; i++) {
       const p = W(s + 1 + i, 0);
       take(p.x, p.z, 1.6);
@@ -607,11 +609,11 @@ export function buildWorld(lv) {
       const g = O.metreBox(w, 0.06, d), uv = g.attributes.uv, p = g.attributes.position;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
       F.add(K.floor(), g, K.tint, 0, -0.035, d / 2);
-      const far = (x, fn, z = 0.05) => F.at([x, 0, d - z, 0, Math.PI, 0], () => fn(F));
-      const near = (x, fn) => F.at([x, 0, 0.02], () => fn(F));
-      const lf = (z, fn) => F.at([-w / 2 + 0.05, 0, z, 0, Math.PI / 2, 0], () => fn(F));
-      const rt = (z, fn) => F.at([w / 2 - 0.05, 0, z, 0, -Math.PI / 2, 0], () => fn(F));
-      const mid = (x, z, ry, fn) => F.at([x, 0, z, 0, ry, 0], () => fn(F));
+      const far = (x, fn, z = 0.05) => solidShadow(F, () => F.at([x, 0, d - z, 0, Math.PI, 0], () => fn(F)));
+      const near = (x, fn) => solidShadow(F, () => F.at([x, 0, 0.02], () => fn(F)));
+      const lf = (z, fn) => solidShadow(F, () => F.at([-w / 2 + 0.05, 0, z, 0, Math.PI / 2, 0], () => fn(F)));
+      const rt = (z, fn) => solidShadow(F, () => F.at([w / 2 - 0.05, 0, z, 0, -Math.PI / 2, 0], () => fn(F)));
+      const mid = (x, z, ry, fn) => solidShadow(F, () => F.at([x, 0, z, 0, ry, 0], () => fn(F)));
       if (kind === 'living') {
         mid(0, d * 0.55, 0, (M) => I.rug(M, 2.6, 1.7, '#3f7f9f', '#8fc6d8'));
         far(0, (M) => I.sofa(M, '#d9694a', 2.1));
@@ -671,17 +673,19 @@ export function buildWorld(lv) {
     });
     put(F);
     // 牆
+    const RW = new Model(), rv = veil(), blocks = [];
     const mk = (len, tr, fn) => {
-      const M = new Model(), g = veil(), mm = m.clone().multiply(new THREE.Matrix4().makeRotationY(tr[2]).setPosition(tr[0], 0, tr[1]));
+      const M = RW, mm = m.clone().multiply(new THREE.Matrix4().makeRotationY(tr[2]).setPosition(tr[0], 0, tr[1]));
       M.at(mm, () => {
         // 內側朝 +z
         M.add('matte', box(len, WALL_H, 0.04), K.wall, 0, WALL_H / 2, -0.02);
         M.add('satin', box(len, 0.13, 0.02), '#fdfaf3', 0, 0.065, 0.01);
-        M.add(O.sidingMat(), O.metreBox(len + 0.12, WALL_H + drop, 0.08), OUT.home, 0, (WALL_H - drop) / 2, -0.08);
+        M.add('matte', box(len + 0.12, WALL_H + drop, 0.08), OUT.home, 0, (WALL_H - drop) / 2, -0.08);
         M.add('satin', rbox(len + 0.24, 0.07, 0.2, 0.01, 1), '#f0e4cd', 0, WALL_H, -0.05);
         if (fn) fn(M);
       });
-      g.add(M, [new THREE.BoxGeometry(len, WALL_H, 0.06).applyMatrix4(mm.clone().multiply(new THREE.Matrix4().makeTranslation(0, WALL_H / 2, -0.05)))]);
+      blocks.push(new THREE.PlaneGeometry(len, WALL_H).applyMatrix4(mm.clone().multiply(new THREE.Matrix4().makeTranslation(0, WALL_H / 2, -0.05))));
+      castBox(mm, len, WALL_H - 0.08, 0.03, 0, WALL_H / 2 - 0.04, -0.07);
     };
     // 側牆外面不是別的房間或走道才開窗
     const open = (e) => {
@@ -704,6 +708,7 @@ export function buildWorld(lv) {
       M.at([-d * 0.25, 0, 0], () => I.gallery(M, ri + 1));
       if (open(1)) M.at([0, 0, -0.12, 0, Math.PI, 0], () => O.win(M, 0, 1.4, 0, 0.9, 1.0, { shut: '#5f9fa6' }));
     });
+    rv.add(RW, blocks);
   });
 
   /* ------------------------------------------------------------------ */
@@ -764,7 +769,7 @@ export function buildWorld(lv) {
       straightW(-8.95, -11.2, 0.13, pavers(), '#ffffff');
       straightW(-8.5, -8.95, 0.13, 'matte', stone);
       straightW(-5.46, -5.6, 0.016, 'matte', '#ffd75e');
-      put(R, { cast: false });
+      put(R, { order: 3 });
     }
     // 斑馬線
     const zs = streetS + (streetS ? 13 : 13.2);
@@ -774,7 +779,7 @@ export function buildWorld(lv) {
       ribbon(M, ramp.s0 + 0.7, lv.total + 22, [[2.6, 0.006, asphalt(), '#f0f0f0'], [-2.6, 0.006]], flat, { world: true });
       for (const s of [ramp.s0 + 1.1, lv.total + 5.4]) M.at(frame(s, 0, G), () => M.add('matte', box(0.1, 0.004, 4.6), '#ffffff', 0, 0.01, 0));
     }
-    put(M, { cast: false });
+    put(M, { order: 3 });
 
     /* 左邊的院子：柵欄、樹籬、花圃、樹、房子 */
     const yard = new Model();
@@ -796,6 +801,8 @@ export function buildWorld(lv) {
         }
         const bk = new Model(), g = veil();
         bk.at(frame(gate.s + 0.2, 4.55, G), () => O.bakery(bk));
+        castBox(frame(gate.s + 0.2, 4.55, G), 4.6, 3.4, 3.6);
+        castBox(frame(gate.s + 0.2, 4.55, G), 4.4, 0.06, 0.8, 0, 2.6, 2.2);
         bk.at(frame(gate.s + 0.2, 2.45, G), () => bk.add('matte', box(4.6, 0.1, 0.7), stone, 0, 0.05, 0));
         g.add(bk, [new THREE.BoxGeometry(4.6, 3.4, 3.6).applyMatrix4(frame(gate.s + 0.2, 4.55, G + 1.7))]);
       }
@@ -807,6 +814,7 @@ export function buildWorld(lv) {
       take(p.x, p.z, 3.9);
       const H = new Model();
       H.at(frame(s, 9.6, G), () => O.house(H, hi++));
+      castBox(frame(s, 9.6, G), 5.6, 6.2, 4.4);
       put(H);
       // 門口的石板路
       const px = (hi - 1) % 2 ? 1.3 : -1.3;
@@ -816,7 +824,7 @@ export function buildWorld(lv) {
     for (let s = S0; s < sL; s += 2.1, fi++) {
       const k = fi % 5;
       if (k < 3) spot(s, 2.72, 0.32, G, 0, (Y) => O.picket(Y, 2.1), 0) && spot(s, 3.12, 0.05, G, 0, (Y) => k === 1 && O.flowerBed(Y, 1.7, fi));
-      else if (k === 3) spot(s, 2.8, 0.3, G, 0, (Y) => O.hedge(Y, 1.9, fi));
+      else if (k === 3) spot(s, 2.8, 0.3, G, 0, (Y) => solidShadow(Y, () => O.hedge(Y, 1.9, fi)));
     }
     /* 人行道邊、對面 */
     const kit = [(Y) => O.postbox(Y), (Y) => O.bench(Y), (Y) => O.hydrant(Y), (Y) => O.trash(Y)];
@@ -827,7 +835,8 @@ export function buildWorld(lv) {
       if (lampy && s > -4 && s < 7) continue; // 大廳的鏡頭繞著起點轉，不要擋住人
       // 高的放左邊（鏡頭在右後方），矮的消防栓、垃圾桶放馬路邊
       const low = q % 4 > 1;
-      yard.at(frame(s, lampy ? 1.84 : low ? -1.82 : 1.8, lv.gStep(s), lampy ? Math.PI / 2 : low ? Math.PI : 0), () => (lampy ? O.lamp(yard) : yard.at([0, 0, -0.02, 0, 0, 0, 0.92], () => kit[q % 4](yard))));
+      yard.at(frame(s, lampy ? 1.84 : low ? -1.82 : 1.8, lv.gStep(s), lampy ? Math.PI / 2 : low ? Math.PI : 0), () => (lampy ? O.lamp(yard) : solidShadow(yard, () => yard.at([0, 0, -0.02, 0, 0, 0, 0.92], () => kit[q % 4](yard)))));
+      if (lampy) castGeo(cyl(0.06, 0.08, 3.6, 6), frame(s, 1.84, lv.gStep(s) + 1.8));
     }
     for (let s = S0; s < sL; s += 6.4) yard.at(frame(s, -9.3, G + 0.13, -Math.PI / 2), () => O.lamp(yard));
     let ri = 0;
@@ -839,26 +848,23 @@ export function buildWorld(lv) {
       H.at(frame(s, -13.1, G, Math.PI), () => O.rowhouse(H, ri++));
       put(H);
     }
-    put(yard);
-    // 路邊停的車（跟體感賽車同一批）
-    const carS = streetS ? [3, 11] : [-3.5, 4.5, 11];
-    carS.forEach((d, i) => {
-      const s = streetS + d, car = buildCar(['van', 'bubble', 'rod'][i % 3], ['#5fc2b4', '#ff8f5a', '#7a8fe0'][i % 3]);
-      car.group.traverse((o) => {
-        o.castShadow = false;
-        if (o.material && o.material.envMap) o.material.envMap = null; // 用場景的環境光
-      });
-      // 影子用一個看不見的盒子就好（整台車的面數太多）
-      const sh = new THREE.Mesh(rbox(1.6, 1.0, car.anchors.len * 0.86, 0.3, 2), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-      sh.position.y = 0.75;
-      sh.castShadow = true;
-      car.group.add(sh);
-      const p = W(s, -7.35);
-      car.group.position.set(p.x, G + 0.01, p.z);
-      car.group.rotation.y = yaw(s) + (i % 2 ? -Math.PI / 2 : Math.PI / 2);
-      car.group.scale.setScalar(0.88);
-      root.add(car.group);
+    // 街道裝飾切成一塊一塊，鏡頭外的就不用畫
+    const blocks = new Map();
+    for (const [key, list] of yard.parts) for (const p of list) {
+      const e = p.m ? p.m.elements : [], k = Math.floor((e[12] || 0) / 13) + ',' + Math.floor((e[14] || 0) / 13);
+      if (!blocks.has(k)) blocks.set(k, new Model());
+      const B1 = blocks.get(k).parts;
+      B1.set(key, [...(B1.get(key) || []), p]);
+    }
+    for (const Y of blocks.values()) put(Y);
+    // 路邊停的車
+    const cars = new Model();
+    (streetS ? [3, 11] : [-3.5, 4.5, 11]).forEach((d, i) => {
+      const m = frame(streetS + d, -7.35, G + 0.01, i % 2 ? Math.PI : 0);
+      cars.at(m, () => O.parkedCar(cars, ['#5fc2b4', '#ff8f5a', '#7a8fe0'][i % 3]));
+      castBox(m, 3.5, 1.0, 1.5, 0, 0.8, 0);
     });
+    put(cars);
   }
 
   /* ---- 卡車、坡道 ---- */
@@ -880,6 +886,10 @@ export function buildWorld(lv) {
       O.truckBase(K, L, w, gy);
       O.truckCab(K, L, w, gy);
     }));
+    castBox(m, L, 0.12, w * 2, L / 2, -0.1, 0);
+    castBox(m, 1.7, 2.1, w * 2, L + 1.05, 0.6, 0);
+    for (const q of [1, -1]) castBox(m, L, TRUCK_H - 0.06, 0.03, L / 2, TRUCK_H / 2 - 0.03, q * (w + 0.06));
+    castBox(m, 0.03, TRUCK_H - 0.06, w * 2, L + 0.05, TRUCK_H / 2 - 0.03, 0);
     put(inFrame((K) => K.at([lv.total - T.s0 + 0.75, 0, 0], () => O.truckLoad(K, w))));
     for (const side of [1, -1]) {
       const g = veil();
@@ -916,77 +926,79 @@ export function buildWorld(lv) {
     const p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
     const lawn = new Model().add(grass(), g.translate(0, G, 0), '#ffffff');
-    put(lawn, { cast: false });
+    put(lawn, { order: 4 });
 
     // 轉彎內側不要種樹（鏡頭會從上面掃過去）
     const turns = lv.pieces.filter((P) => Math.abs(P.turn) > 0.01).map((P) => W((P.s0 + P.s1) / 2, P.turn > 0 ? 2.4 : -2.4));
     const box3 = new THREE.Box3();
     for (const s of samples) if (s.st > EXT0 - 6 && s.st < lv.total + 14) box3.expandByPoint(V(s.x, 0, s.z));
     const pick = (m) => [lerp(box3.min.x - m, box3.max.x + m, rng()), lerp(box3.min.z - m, box3.max.z + m, rng())];
-    const inst = (geo, list, mat = 'matte', cast = true) => {
+    const inst = (geo, list) => {
       if (!list.length) return;
-      const im = new THREE.InstancedMesh(geo, finish(mat), list.length);
+      const im = new THREE.InstancedMesh(geo, finish('matte'), list.length);
       const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), up = V(0, 1, 0);
       list.forEach(([x, y, z, s, sy, c2], i) => {
         im.setMatrixAt(i, mm.compose(V(x, y, z), qq.setFromAxisAngle(up, (i * 2.4) % TAU), V(s, sy || s, s)));
         if (c2) im.setColorAt(i, C(c2));
       });
-      im.castShadow = cast;
       im.receiveShadow = true;
       im.computeBoundingSphere();
       root.add(im);
     };
     // 鄰居的房子
     if (!street.length) {
-      for (let n = 0, tries = 0; n < 7 && tries < 300; tries++) {
+      for (let n = 0, tries = 0; n < 4 && tries < 300; tries++) {
         const [x, z] = pick(20);
         if (!free(x, z, 4.2, 3.5)) continue;
         take(x, z, 5);
         const H = new Model(), dx = c.x - x, dz = c.z - z;
+        castBox(new THREE.Matrix4().makeTranslation(x, G, z), 5, 6.2, 5);
         H.at([x, G, z, 0, Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? Math.PI / 2 : -Math.PI / 2) : dz > 0 ? 0 : Math.PI, 0], () => O.house(H, n + 1));
         put(H);
         n++;
       }
     }
     const trees = [[], [], [], []], bushes = [[], []], tufts = [], blooms = [], stones = [];
-    for (let n = 0, tries = 0; n < 46 && tries < 900; tries++) {
-      const [x, z] = pick(24), s = 0.4 + rng() * 0.16;
+    for (let n = 0, tries = 0; n < 30 && tries < 600; tries++) {
+      const [x, z] = pick(22), s = 0.95 + rng() * 0.35;
       if (!free(x, z, 1.2, 0.5) || turns.some((t) => Math.hypot(t.x - x, t.z - z) < 6)) continue;
       take(x, z, 1.7);
       trees[[0, 1, 0, 2, 1, 3][n % 6]].push([x, G - 0.05, z, s, s * (0.9 + rng() * 0.25)]);
+      cast.add('matte', ico(1.0 * s, 1), null, x, G + 2.05 * s, z);
       n++;
     }
-    for (let n = 0, tries = 0; n < 60 && tries < 900; tries++) {
+    for (let n = 0, tries = 0; n < 34 && tries < 600; tries++) {
       const [x, z] = pick(12);
       if (!free(x, z, 0.55)) continue;
       take(x, z, 0.6);
-      bushes[n % 2].push([x, G - 0.02, z, 0.42 + rng() * 0.25]);
+      bushes[n % 2].push([x, G - 0.02, z, 0.95 + rng() * 0.5]);
       n++;
     }
-    for (let i = 0; i < 900; i++) {
-      const [x, z] = pick(12);
+    for (let i = 0; i < 380; i++) {
+      const [x, z] = pick(9);
       if (!free(x, z, 0.12)) continue;
       if (i % 13 === 0) blooms.push([x, G, z, 0.55 + rng() * 0.3, null, ['#ffffff', '#ffd23f', '#ff8fb0', '#b69bff'][(i / 13) % 4]]);
       else if (i % 41 === 0) stones.push([x, G + 0.04, z, 0.12 + rng() * 0.16]);
       else tufts.push([x, G, z, 0.4 + rng() * 0.35]);
     }
     trees.forEach((l, k) => inst(O.treeGeo(k), l));
-    inst(O.raceBush(), bushes[0]);
-    inst(O.raceBush('#3a7a34', '#a6d85f', '#ff7fa8'), bushes[1]);
-    inst(twoSided(O.grassTuft('#5fa53f', '#a8d86c')), tufts, 'matte', false);
-    inst(twoSided(O.flower()), blooms, 'matte', false);
-    inst(O.rock(3), stones);
+    inst(O.bushGeo(), bushes[0]);
+    inst(O.bushGeo('#3a7a34', '#a6d85f', '#ff7fa8'), bushes[1]);
+    inst(twoSided(O.grassTuft('#5fa53f', '#a8d86c')), tufts);
+    inst(twoSided(O.flower()), blooms);
+    inst(O.stoneGeo(), stones);
     // 遠方的山丘
     const hills = new Model();
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * TAU, r = 95 + (i % 3) * 14, h = 9 + ((i * 7) % 5) * 3;
-      hills.add('matte', new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2), i % 2 ? '#7fbf6a' : '#93cc78', c.x + Math.cos(a) * r, G - 1, c.z + Math.sin(a) * r, 0, a, 0, 22 + (i % 4) * 5, h, 24);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU, r = 95 + (i % 3) * 14, h = 9 + ((i * 7) % 5) * 3;
+      hills.add('matte', new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2), i % 2 ? '#7fbf6a' : '#93cc78', c.x + Math.cos(a) * r, G - 1, c.z + Math.sin(a) * r, 0, a, 0, 22 + (i % 4) * 5, h, 24);
     }
-    put(hills, { cast: false, receive: false });
+    put(hills, { receive: false, order: 5 });
     // 雲
     const cm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    for (let i = 0; i < 9; i++) {
-      const m = new THREE.Mesh(cloud(i % 3), cm), a = i * 0.72 + 0.3;
+    const cg = O.cloudGeo();
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.Mesh(cg, cm), a = i * 0.9 + 0.3;
       m.position.set(c.x + Math.cos(a) * (55 + (i % 3) * 16), G + 24 + (i % 4) * 5, c.z + Math.sin(a) * (55 + (i % 3) * 16));
       m.scale.setScalar(7 + (i % 3) * 2.5);
       root.add(m);
@@ -1003,6 +1015,11 @@ export function buildWorld(lv) {
     const M = new Model(), info = { f };
     if (f.k === 'beam') {
       M.at(m, () => (f.skin === 'pipe' ? B.pipes(M, f.clear, hw) : f.skin === 'awning' ? B.signGate(M, f.clear) : B.shelf(M, f.clear, hw)));
+      if (f.skin === 'pipe') castBox(m, 0.3, 0.16, hw * 2, 0.08, f.clear + 0.14, 0);
+      else if (f.skin === 'awning') {
+        castBox(m, 0.08, 0.62, 2.5, 0, f.clear + 0.33, 0);
+        for (const z of [-1.36, 1.36]) castBox(m, 0.11, f.clear + 0.8, 0.11, 0, undefined, z);
+      } else castBox(m, 0.34, 0.4, hw * 2, 0, f.clear + 0.22, 0);
       // 招牌、吊櫃經過時會擋住後面的人；水管很細，不用淡出
       if (f.skin === 'pipe') put(M);
       else {
@@ -1014,6 +1031,8 @@ export function buildWorld(lv) {
       homeRun = lv.pieces.filter((q) => q.s1 <= P.s0 + 0.01 && q.th === 'home' && Math.abs(q.turn) > 0.01).length;
       M.at(m, () => (truck ? B.rollerDoor(M, f.clear, hw, TRUCK_H) : B.doorway(M, f.clear, hw, WALL_H, wallFill(P.th, PAPER[homeRun % PAPER.length]), Math.round(f.s))));
       const top = truck ? TRUCK_H : WALL_H;
+      castBox(m, 0.16, top - f.clear - 0.06, hw * 2, 0, (top + f.clear) / 2, 0);
+      if (!truck) for (const z of [1, -1]) castBox(m, 1.0, f.clear, 0.05, 0.64, undefined, z * 1.32);
       g.add(M, [new THREE.BoxGeometry(0.2, top - f.clear, hw * 2).applyMatrix4(frame(f.s, 0, y + (top + f.clear) / 2))]);
     } else if (f.k === 'rail') {
       if (f.skin === 'barrier') {
@@ -1021,7 +1040,7 @@ export function buildWorld(lv) {
           B.barrier(M, f.h);
           B.barrierLights(M, f.h);
         });
-        const lm = new THREE.MeshStandardMaterial({ color: 0xffa61c, emissive: 0xff7a00, emissiveIntensity: 1, roughness: 0.3 });
+        const lm = new THREE.MeshLambertMaterial({ color: 0xffa61c, emissive: 0xff7a00, emissiveIntensity: 1 });
         for (const s of [1, -1]) {
           const l = new THREE.Mesh(new THREE.SphereGeometry(0.05, 18, 12), lm);
           l.scale.x = 0.75;
@@ -1034,7 +1053,13 @@ export function buildWorld(lv) {
         cone.castShadow = true;
         cone.computeBoundingSphere();
         root.add(cone);
-      } else M.at(m, () => B.toys(M, f.h, f.len));
+        for (const [q, h] of [[f.h - 0.13, 0.24], [f.h - 0.47, 0.2], [f.h - 0.76, 0.16]]) castBox(m, 0.05, h, 1.24, 0, q, 0);
+      } else {
+        M.at(m, () => B.toys(M, f.h, f.len));
+        castBox(m, f.len, 0.44, 0.82);
+        castGeo(ico(0.2, 1), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.68, 0.03)));
+        castGeo(ico(0.17, 1), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 1.0, 0.03)));
+      }
       put(M);
     } else if (f.k === 'vac') {
       const grp = new THREE.Group();
@@ -1048,18 +1073,18 @@ export function buildWorld(lv) {
       M.at(m, () => {
         for (let z = -hw + 0.2; z < hw - 0.1; z += 0.34) M.add('matte', box(0.07, 0.004, 0.2), '#ffcb1f', 0, 0.006, z + 0.07);
       });
-      put(M, { cast: false });
+      put(M);
     } else if (f.k === 'bumpy') {
       ribbon(M, f.s, f.s + f.len, [[1.98, 0.012, gravel(), '#ffffff'], [-1.98, 0.012]], (s) => lv.gStep(s), { world: true });
-      put(M, { cast: false });
-      const n = 170, im = [0, 1].map((k) => new THREE.InstancedMesh(O.rock(k + 5, '#a89a87', '#d6cbb8'), finish('matte'), n / 2));
+      put(M);
+      const n = 110, im = ['#c4b7a3', '#a89a87'].map((c) => new THREE.InstancedMesh(O.stoneGeo(c), finish('matte'), n / 2));
       const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), e = new THREE.Euler();
       for (let i = 0; i < n; i++) {
         const s = f.s + 0.06 + rng() * (f.len - 0.12), v = (rng() * 2 - 1) * 1.9, p = W(s, v), k = 0.018 + rng() ** 2 * 0.05;
         im[i % 2].setMatrixAt(i >> 1, mm.compose(V(p.x, lv.gStep(s) + 0.012 + k * 0.4, p.z), qq.setFromEuler(e.set(0, rng() * 6, 0)), V(k * 1.3, k, k * 1.3)));
       }
       for (const q of im) {
-        q.castShadow = q.receiveShadow = true;
+        q.receiveShadow = true;
         q.computeBoundingSphere();
         root.add(q);
       }
@@ -1081,6 +1106,33 @@ export function buildWorld(lv) {
       B.goalBanner(M, hw - 0.04, P.th === 'truck' ? TRUCK_H - 0.02 : WALL_H - 0.02);
     });
     put(M);
+  }
+
+  if (cast.parts.size) {
+    const c = caster(cast.geos()[0][1]);
+    c.frustumCulled = false;
+    root.add(c);
+  }
+
+  /* 暖身：先把所有 shader（包含半透明的版本）編譯好、模型和貼圖上傳，玩的時候才不會突然卡一下。
+     編譯在背景跑（最多等 2.5 秒），這段時間畫面停在上一格，不會整個當住 */
+  async function warm(renderer, scene, camera, alive) {
+    const keys = new Map(), hold = new THREE.Group();
+    for (const g of veils) for (const { mesh, key } of g.items) if (!keys.has(key)) keys.set(key, mesh.geometry);
+    for (const [key, geo] of keys) hold.add(new THREE.Mesh(geo, fadeKeep(key)));
+    root.add(hold);
+    await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
+    if (!alive()) return;
+    const culled = [];
+    scene.traverse((o) => {
+      if (o.isMesh && o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+    });
+    renderer.render(scene, camera);
+    for (const o of culled) o.frustumCulled = true;
+    root.remove(hold);
   }
 
   /* ---- 擋住鏡頭的牆：從鏡頭往木板、工人拉線，打到的那一組變半透明 ---- */
@@ -1105,17 +1157,8 @@ export function buildWorld(lv) {
     for (const g of veils) {
       const want = g.hit ? 0.16 : 1;
       if (g.alpha === want) continue;
-      let a = g.alpha + (want - g.alpha) * k;
-      if (Math.abs(a - want) < 0.01) a = want;
-      g.alpha = a;
-      const fade = a < 1;
-      for (const { m, base, tr } of g.mats.values()) {
-        if (m.transparent !== (fade || tr)) {
-          m.transparent = fade || tr;
-          m.needsUpdate = true;
-        }
-        m.opacity = base * a;
-      }
+      const a = g.alpha + (want - g.alpha) * k;
+      setAlpha(g, Math.abs(a - want) < 0.01 ? want : a);
     }
   }
 
@@ -1142,5 +1185,8 @@ export function buildWorld(lv) {
     }
   }
 
-  return { root, update };
+  // 淡出用的材質平常沒掛在場景上，要另外清
+  const dispose = () => veils.forEach((g) => g.mats.forEach((m) => m.dispose()));
+
+  return { root, update, warm, dispose };
 }

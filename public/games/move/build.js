@@ -9,9 +9,106 @@
  * 圓角方塊、車床、擠出這些基本形狀跟體感賽車共用 race/meshkit.js
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { TAU, clamp, mat4, mergeGeos } from '../race/meshkit.js';
+import * as K from '../race/meshkit.js';
 
+const { TAU, clamp, mat4, mergeGeos } = K;
 export * from '../race/meshkit.js';
+
+/* ------------------------------------------------------------------ */
+/* 基本形狀：段數依實際大小決定（單位是公尺，遠遠看 1 公分的東西不需要 18 邊形）      */
+/* 效能比好看重要：要在內顯上跑 60 格                                       */
+/* ------------------------------------------------------------------ */
+const bySize = (r, table) => table.find(([m]) => r < m)[1];
+export function ball(r, a = 18, b = 12) {
+  const n = bySize(r, [[0.012, 5], [0.03, 7], [0.07, 9], [0.2, 12], [1e9, 14]]);
+  return K.ball(r, Math.min(a, n), Math.min(b, Math.max(3, Math.round(n * 0.62))));
+}
+const cylSeg = (r) => bySize(r, [[0.015, 5], [0.04, 7], [0.1, 10], [0.25, 14], [1e9, 18]]);
+export const cyl = (r1, r2, h, seg = 18, open = false) => K.cyl(r1, r2, h, Math.min(seg, cylSeg(Math.max(r1, r2))), open);
+export const cylX = (r1, r2, h, seg, open) => cyl(r1, r2, h, seg, open).rotateZ(-Math.PI / 2);
+export const cylZ = (r1, r2, h, seg, open) => cyl(r1, r2, h, seg, open).rotateX(Math.PI / 2);
+export const ring = (r, t, a = 8, b = 28, arc = TAU) => K.ring(r, t, Math.min(a, t < 0.012 ? 4 : t < 0.03 ? 5 : 7), Math.min(b, bySize(r, [[0.05, 9], [0.12, 14], [0.25, 18], [1e9, 24]])), arc);
+export const lathe = (pts, seg = 24, axis, arc) => K.lathe(pts, Math.min(seg, cylSeg(Math.max(...pts.map((p) => p[0]))) + 2), axis, arc);
+export const pipe = (pts, r, seg = 8, rad = 7, closed = false, tension = 0.5) => K.pipe(pts, r, Math.min(seg, r < 0.012 ? 3 : 4), Math.min(rad, r < 0.012 ? 4 : r < 0.03 ? 5 : 8), closed, tension);
+// 圓角方塊：平常只切一刀斜角（44 面），法向量抹圓看起來就是圓角；s >= 2 才真的做圓
+const CH = (() => {
+  // 單位方塊每個角拆成 3 個點（各屬於一個面）
+  const v = [], idx = [], at = new Map();
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) for (let f = 0; f < 3; f++) {
+    at.set(`${x},${y},${z},${f}`, v.length);
+    v.push([x, y, z, f]);
+  }
+  const g = (x, y, z, f) => at.get(`${x},${y},${z},${f}`);
+  const tri = (a, b, c) => {
+    // 朝外的方向
+    const p = [a, b, c].map((i) => {
+      const [x, y, z, f] = v[i];
+      return new THREE.Vector3(x * (f === 0 ? 1 : 0.8), y * (f === 1 ? 1 : 0.8), z * (f === 2 ? 1 : 0.8));
+    });
+    const n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+    idx.push(...(n.dot(p[0].clone().add(p[1]).add(p[2])) > 0 ? [a, b, c] : [a, c, b]));
+  };
+  const quad = (a, b, c, d) => {
+    tri(a, b, c);
+    tri(a, c, d);
+  };
+  for (let f = 0; f < 3; f++) for (const s of [-1, 1]) {
+    const q = (p, r) => g(...[0, 1, 2].map((k) => (k === f ? s : k === (f + 1) % 3 ? p : r)), f);
+    quad(q(-1, -1), q(1, -1), q(1, 1), q(-1, 1));
+  }
+  for (let e = 0; e < 3; e++) for (const p of [-1, 1]) for (const r of [-1, 1]) {
+    const f1 = (e + 1) % 3, f2 = (e + 2) % 3, c = (s, f) => g(...[0, 1, 2].map((k) => (k === e ? s : k === f1 ? p : r)), f);
+    quad(c(-1, f1), c(1, f1), c(1, f2), c(-1, f2));
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri(g(x, y, z, 0), g(x, y, z, 1), g(x, y, z, 2));
+  return { v, idx };
+})();
+export function rbox(w, h, d, r = 0.05, s = 2) {
+  r = Math.min(r, w / 2, h / 2, d / 2);
+  if (r < 0.007 || Math.max(w, h, d) < 0.05) return K.box(w, h, d);
+  if (s >= 2 && r > 0.03) return K.rbox(w, h, d, r, s >= 3 && r > 0.07 ? 2 : 1);
+  const n = CH.v.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  CH.v.forEach(([x, y, z, f], i) => {
+    const S = [x, y, z], H = [w / 2, h / 2, d / 2], c = r * 0.75;
+    const p = S.map((q, k) => q * (H[k] - (k === f ? 0 : c)));
+    pos.set(p, i * 3);
+    // 法向量：主要朝自己那一面，稍微往角落斜
+    const m = S.map((q, k) => q * (k === f ? 1 : 0.24)), l = Math.hypot(...m);
+    nor.set(m.map((q) => q / l), i * 3);
+    uv.set([p[f === 0 ? 2 : 0] / (f === 0 ? d : w) + 0.5, p[f === 1 ? 2 : 1] / (f === 1 ? d : h) + 0.5], i * 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(CH.idx);
+  return g;
+}
+// 圓球狀的多面體：共用頂點（three 內建的每個面都各存一份，頂點多 6 倍）
+const icoCache = new Map();
+export function ico(r, d = 0) {
+  if (!icoCache.has(d)) {
+    const src = new THREE.IcosahedronGeometry(1, d).attributes.position, map = new Map(), pos = [], idx = [];
+    for (let i = 0; i < src.count; i++) {
+      const p = [src.getX(i), src.getY(i), src.getZ(i)], k = p.map((q) => q.toFixed(3)).join();
+      if (!map.has(k)) {
+        map.set(k, map.size);
+        pos.push(...p);
+      }
+      idx.push(map.get(k));
+    }
+    icoCache.set(d, [pos, idx]);
+  }
+  const [pos, idx] = icoCache.get(d);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((q) => q * r), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  return g;
+}
+// 六個面照順序排、每面貼圖 0~1（紙箱、積木要用）
+export const faceBox = (w, h, d, r) => K.rbox(w, h, d, r, 1);
 export const C = (c) => new THREE.Color(c);
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function seeded(seed) {
@@ -41,16 +138,26 @@ const FINISH = {
   metal: { roughness: 0.28, metalness: 0.85 },
   leaf: { roughness: 0.7, side: THREE.DoubleSide },
   win: { roughness: 0.08, metalness: 0.35 }, // 不透明的窗玻璃（反射天空）
+  glow: { roughness: 1, glow: 1 }, // 自己發光，不受光影影響
   glass: { roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.15, depthWrite: false },
 };
-// 不透明、沒有貼圖的質感：粗糙度、金屬感也存在頂點上，合併成一個材質（solid），一個模型只要畫一次
-const SOLID = new Set(['matte', 'satin', 'gloss', 'metal', 'win']);
+// 不透明、沒有貼圖的質感：粗糙度、金屬感、發光也存在頂點上，合併成一個材質（solid），一個模型只要畫一次
+const SOLID = new Set(['matte', 'satin', 'gloss', 'metal', 'win', 'glow', 'leaf']);
 const solidShader = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fin;\nvarying vec2 vFin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = fin;');
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fin;\nvarying vec3 vFin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = fin.xyz;');
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vFin;')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;');
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;')
+    // 反光：不用環境貼圖（內顯上每個像素都要取樣十幾次，太貴），直接用「上面天空、下面地板」兩色算
+    .replace('#include <opaque_fragment>', `
+      vec3 eyeV = normalize(vViewPosition);
+      float skyK = smoothstep(-0.3, 0.45, dot(reflect(-eyeV, normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+      float rim = 1.0 - saturate(dot(normal, eyeV));
+      vec3 spc = mix(vec3(0.04 + 0.5 * rim * rim * rim * rim), diffuseColor.rgb, vFin.y) * (1.0 - vFin.x);
+      outgoingLight += spc * mix(vec3(0.3, 0.24, 0.19), vec3(0.8, 0.88, 1.0), skyK);
+      outgoingLight = mix(outgoingLight, diffuseColor.rgb, vFin.z);
+      #include <opaque_fragment>`);
 };
 const makeSolid = () => {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true });
@@ -58,21 +165,28 @@ const makeSolid = () => {
   return m;
 };
 const finCache = new Map();
-// 給需要各自淡出的牆用：複製一份自己的材質
-export const cloneFinish = (key) => (key === 'solid' ? makeSolid() : finish(key).clone());
+// 淡出中的牆用的半透明版本
+export function fadeFinish(key) {
+  const m = key === 'solid' ? makeSolid() : finish(key).clone();
+  m.transparent = true;
+  m.userData = {}; // 不是共用的
+  return m;
+}
 export function finish(key) {
   if (typeof key !== 'string') return key;
   let m = finCache.get(key);
   if (!m) {
-    m = key === 'solid' ? makeSolid() : key === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...FINISH[key] });
+    const { roughness, metalness, glow, ...o } = FINISH[key] || {};
+    m = key === 'solid' ? makeSolid() : key === 'glass' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, ...o }) : new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
+    m.userData.keep = true;
     finCache.set(key, m);
   }
   return m;
 }
 // 有貼圖的材質（一樣會乘上頂點顏色）
-export const textured = (map, o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.8, metalness: 0, ...o });
+// 地板、牆面這些都很大片，用最便宜的光照
+export const textured = (map, { roughness, metalness, ...o } = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, map, ...o });
 
-const NO_CAST = new Set(['glow', 'glass']);
 const WHITE = C('#ffffff');
 /* 上色：fn(x, y, z, 法向量, out) => 填 out */
 export function paintGeo(geo, fn) {
@@ -136,43 +250,54 @@ export class Model {
     for (const [key, list] of this.parts) {
       if (!SOLID.has(key)) this.built.push([key, mergeGeos(list)]);
       else {
-        const { roughness, metalness = 0 } = FINISH[key];
-        for (const p of list) {
+        const { roughness, metalness = 0, glow = 0 } = FINISH[key];
+        for (const p of key === 'leaf' ? list.flatMap((q) => [q, { ...q, geo: backside(q.geo) }]) : list) {
           solid.push(p);
-          fin.push([p.geo.attributes.position.count, Math.round(roughness * 255), Math.round(metalness * 255)]);
+          fin.push([p.geo.attributes.position.count, Math.round(roughness * 255), Math.round(metalness * 255), glow * 255]);
         }
       }
     }
     if (solid.length) {
-      const g = mergeGeos(solid), a = new Uint8Array(g.attributes.position.count * 2);
+      const g = mergeGeos(solid), a = new Uint8Array(g.attributes.position.count * 4);
       let o = 0;
-      for (const [n, x, y] of fin) for (let i = 0; i < n; i++) {
-        a[o++] = x;
-        a[o++] = y;
+      for (const [n, x, y, z] of fin) for (let i = 0; i < n; i++, o += 4) {
+        a[o] = x;
+        a[o + 1] = y;
+        a[o + 2] = z;
       }
-      g.setAttribute('fin', new THREE.BufferAttribute(a, 2, true));
+      g.setAttribute('fin', new THREE.BufferAttribute(a, 4, true));
       this.built.unshift(['solid', g]);
     }
+    if (this.shared) for (const [, g] of this.built) g.userData.keep = true; // 很多地方共用，換關不清
     return this.built;
   }
-  // → THREE.Group（幾何共用，可以叫很多次）
+  // → THREE.Group（幾何共用，可以叫很多次）。預設不投影子：影子用 caster 的簡單替身畫
   group(o = {}) {
     const g = new THREE.Group();
     for (const [key, geo] of this.geos()) {
       const m = new THREE.Mesh(geo, o.mat ? o.mat(key) : finish(key));
-      m.castShadow = o.cast !== false && !NO_CAST.has(key);
-      m.receiveShadow = o.receive !== false && !NO_CAST.has(key);
-      if (key === 'glass') m.renderOrder = 3;
+      m.castShadow = !!o.cast;
+      m.receiveShadow = o.receive !== false && key !== 'glass';
+      m.renderOrder = key === 'glass' ? 3 : o.order || 0; // 地面給大一點的 order：最後畫，被擋住的地方就不用算
       g.add(m);
     }
     return g;
   }
+}
+// 同一片葉子的背面：面反過來、法向量不變（背光那面才不會發黑）
+function backside(geo) {
+  const g = new THREE.BufferGeometry(), src = geo.index ? geo.index.array : Array.from({ length: geo.attributes.position.count }, (_, i) => i), idx = [];
+  for (const k of ['position', 'normal', 'uv', 'color']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]);
+  for (let i = 0; i < src.length; i += 3) idx.push(src[i], src[i + 2], src[i + 1]);
+  g.setIndex(idx);
+  return g;
 }
 const modelCache = new Map();
 export function cached(key, make) {
   if (!modelCache.has(key)) {
     const M = new Model();
     make(M);
+    M.shared = true;
     modelCache.set(key, M);
   }
   return modelCache.get(key);
@@ -187,7 +312,8 @@ export function cached(key, make) {
 export function limb(pts, rad, o = {}) {
   const P = pts.map((p) => (p.isVector3 ? p : V(...p)));
   const c = P.length === 2 ? new THREE.LineCurve3(P[0], P[1]) : new THREE.CatmullRomCurve3(P, false, 'catmullrom', o.tension == null ? 0.5 : o.tension);
-  const n = o.seg || (P.length - 1) * 5, R = o.round || 10;
+  const big = Array.isArray(rad) ? Math.max(...rad) : rad;
+  const n = Math.min(o.seg || (P.length - 1) * 4, (P.length - 1) * (big < 0.02 ? 3 : 5)), R = Math.min(o.round || 10, bySize(big, [[0.012, 5], [0.03, 6], [0.07, 8], [0.12, 10], [1e9, 14]]));
   const flat = o.flat || [1, 1];
   const rAt = (t) => {
     if (typeof rad === 'number') return rad;
@@ -197,7 +323,7 @@ export function limb(pts, rad, o = {}) {
     return rad[i] + (rad[i + 1] - rad[i]) * k;
   };
   const rows = [];
-  const cap = o.cap === false ? 0 : 3;
+  const cap = o.cap === false ? 0 : big < 0.03 ? 1 : 2;
   for (let k = cap; k > 0; k--) rows.push([0, k / cap, -1]);
   for (let i = 0; i <= n; i++) rows.push([i / n, 0, 0]);
   for (let k = 1; k <= cap; k++) rows.push([1, k / cap, 1]);
@@ -254,7 +380,8 @@ export function smoothGeo(pos, uv, idx, wrap = 0) {
 /*   o.off 厚度（可以是函式 (u, v)）；o.closed 繞一整圈                      */
 /* ------------------------------------------------------------------ */
 export function skin(S, f, o = {}) {
-  const nu = o.nu || 12, nv = o.nv || 8;
+  const det = o.fine ? 1 : 0.62;
+  const nu = Math.max(2, Math.round((o.nu || 12) * det)), nv = Math.max(1, Math.round((o.nv || 8) * det));
   const off = typeof o.off === 'function' ? o.off : () => (o.off == null ? 0.01 : o.off);
   const pos = [], uv = [], idx = [];
   const e = 1e-3, da = V(0, 0, 0), db = V(0, 0, 0), n = V(0, 0, 0);
@@ -290,6 +417,17 @@ export function skin(S, f, o = {}) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 影子的替身：看不見、只投影子的簡單形狀                                    */
+/* ------------------------------------------------------------------ */
+const casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+casterMat.userData.keep = true;
+export function caster(geo) {
+  const m = new THREE.Mesh(geo, casterMat);
+  m.castShadow = true;
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
 /* 貼圖                                                                 */
 /* ------------------------------------------------------------------ */
 const texCache = new Map();
@@ -299,19 +437,31 @@ export function canvasTex(key, w, h, draw, o = {}) {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    draw(c.getContext('2d'), w, h);
+    draw(c.getContext('2d', { willReadFrequently: true }), w, h); // 用 CPU 畫：幾千筆小圖形丟給內顯反而更慢
     t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     if (!o.clamp) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
+    t.anisotropy = 2;
     texCache.set(key, t);
   }
   return t;
 }
 const matCache = new Map();
 export function cachedMat(key, make) {
-  if (!matCache.has(key)) matCache.set(key, make());
+  if (!matCache.has(key)) {
+    const m = make();
+    m.userData.keep = true; // 共用的：換關時不要清掉，不然全部要重新編譯
+    matCache.set(key, m);
+  }
   return matCache.get(key);
+}
+// 暖身用的半透明材質，跟 finish 一樣整場共用（留著它，編譯好的程式就不會被丟掉）
+export const fadeKeep = (key) => cachedMat('fade-' + (typeof key === 'string' ? key : key.uuid), () => fadeFinish(key));
+// 離開遊戲時才把共用的東西清掉
+export function releaseShared() {
+  for (const m of [...finCache.values(), ...matCache.values(), casterMat]) m.dispose();
+  for (const t of texCache.values()) t.dispose();
+  for (const M of modelCache.values()) for (const [, g] of M.built || []) g.dispose();
 }
 export const FONT = '"GP Round", "Arial Rounded MT Bold", "Arial Black", sans-serif';
 export function rrect(g, x, y, w, h, r) {

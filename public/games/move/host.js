@@ -3,8 +3,8 @@ import * as THREE from '../../vendor/three.module.min.js';
 import './lang.js';
 import { LEVELS, LEVEL_BY_ID, compileLevel } from './levels.js';
 import { createSim, layoutFor, cornerInputs, roleInput, BOARD, CARGO, VMAX, CORNERS } from './sim.js';
+import { releaseShared } from './build.js';
 import { buildWorld, buildBoard, buildMover, buildCargo, themeAt, MOVER_H } from './world.js';
-import { envTexture } from './build.js';
 
 const { t: tr } = window.I18N;
 
@@ -114,16 +114,12 @@ export function create(api) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xc4e6f7);
   scene.fog = new THREE.Fog(0xc4e6f7, 45, 130);
-  // 環境光：陶瓷、金屬、玻璃才會有反光，暗面也不會死黑
-  const env = envTexture({ top: '#cfe0f5', mid: '#a9c0dc', hor: '#f3ead9', ground: '#8f7d68', sun: [0.4, 0.75, 0.35], sunPow: 6, cloud: 0.25, strip: 0.8 });
-  scene.environment = env;
-  scene.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 300);
-  const hemi = new THREE.HemisphereLight(0xfff3e0, 0xc2a488, 0.85);
+  const hemi = new THREE.HemisphereLight(0xfff3e0, 0xc2a488, 1.9);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe9c6, 1.8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1536, 1536);
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -9;
   sc.right = sc.top = 9;
@@ -134,11 +130,13 @@ export function create(api) {
   scene.add(sun);
   scene.add(sun.target);
   let W = 1, H = 1;
-  let quality = 0; // 畫不動時往上加：1 = 解析度降低、2 = 再低一點
+  let quality = 0; // 畫不動時往上加：1 = 解析度降低、2 = 再低一點、3 = 連影子也不畫
   function resize() {
     W = window.innerWidth;
     H = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1, 0.75][quality]));
+    // 最多畫大約 1920×1080 個點，4K 螢幕也一樣（內顯畫不動更多）
+    const fit = Math.sqrt(2.1e6 / (W * H));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, fit) * [1, 0.8, 0.62, 0.62][quality]);
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
@@ -205,10 +203,10 @@ export function create(api) {
   function disposeObj(o) {
     o.traverse((x) => {
       if (x.isInstancedMesh) x.dispose();
-      if (x.geometry) x.geometry.dispose();
+      if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
       if (x.material) {
         const ms = Array.isArray(x.material) ? x.material : [x.material];
-        ms.forEach((m) => m.dispose());
+        ms.forEach((m) => m.userData.keep || m.dispose()); // keep = 共用的，下一關還要用
       }
     });
   }
@@ -226,10 +224,12 @@ export function create(api) {
       if (R.world) {
         scene.remove(R.world.root);
         disposeObj(R.world.root);
+        R.world.dispose();
       }
       R.lv = compileLevel(def);
       R.world = buildWorld(R.lv);
       scene.add(R.world.root);
+      R.warm = 'new'; // 下一格先暖身（編譯、上傳），才不會玩到一半卡住
     }
     R.team = teamFromPlayers();
     R.teamKey = R.team.map((x) => x.slot + x.role).join(',');
@@ -1481,7 +1481,8 @@ export function create(api) {
   /* ------------------------------------------------------------------ */
   let last = now();
   let raf = 0;
-  let slow = 0; // 連續幾秒畫不到 40 格
+  let alive = true;
+  let slow = 0; // 連續幾秒畫不到 45 格
   let acc = 0;
   let telT = 0, hudT = 0;
   const STEP = 1 / 60;
@@ -1492,16 +1493,12 @@ export function create(api) {
     last = t;
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
-    // 電腦太慢：連續 3 秒畫不到 40 格就降低解析度和影子
-    slow = dt > 1 / 40 && dt < 0.1 ? slow + dt : Math.max(0, slow - dt * 2);
-    if (slow > 3 && quality < 2) {
+    // 電腦太慢：大約 1.5 秒畫不到 45 格就先降解析度，最後才關影子
+    slow = dt > 1 / 45 && dt < 0.1 ? slow + dt : Math.max(0, slow - dt * 2);
+    if (slow > 1.5 && quality < 3) {
       quality++;
       slow = 0;
-      sun.shadow.mapSize.setScalar(1024);
-      if (sun.shadow.map) {
-        sun.shadow.map.dispose();
-        sun.shadow.map = null;
-      }
+      if (quality === 3) sun.castShadow = false;
       resize();
     }
     R.phaseT += dt;
@@ -1547,7 +1544,14 @@ export function create(api) {
     updateFalling(dt);
     updateParticles(dt);
     syncScene(t, dt);
-    renderer.render(scene, camera);
+    if (R.warm === 'new') {
+      const w = R.world;
+      R.warm = 'busy';
+      w.warm(renderer, scene, camera, () => alive && R.world === w).then(() => {
+        if (R.world === w) R.warm = '';
+      });
+    }
+    if (!R.warm) renderer.render(scene, camera);
 
     hudT -= dt;
     if (hudT <= 0 && (R.phase === 'countdown' || R.phase === 'playing' || R.phase === 'ending')) {
@@ -1640,11 +1644,14 @@ export function create(api) {
     onEscape,
     canDrop: () => R.phase === 'lobby' || R.phase === 'results',
     destroy() {
+      alive = false;
       cancelAnimationFrame(raf);
       clearTimeout(ctTimer);
       timers.forEach(clearInterval);
       for (const [t, ev, fn, opt] of listeners) t.removeEventListener(ev, fn, opt);
+      if (R.world) R.world.dispose();
       disposeObj(scene);
+      releaseShared();
       renderer.dispose();
       delete window.__move;
     },

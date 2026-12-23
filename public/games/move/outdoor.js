@@ -3,8 +3,8 @@
  * 房子、設施都面向 +z、寬度沿著 x；y = 0 是地面
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { C, FONT, TAU, V, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, rrect, seeded, shade, smooth, textured } from './build.js';
-import { bush as raceBush, broadleaf, flower, grassTuft, rock } from '../race/props.js';
+import { C, FONT, Model, TAU, V, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, rrect, seeded, shade, smooth, textured, ico } from './build.js';
+import { flower, grassTuft } from '../race/props.js';
 import { cartonModel, lumber, woodMat } from './cargo.js';
 import { OAK, WALNUT, WHITE, floorPlant, handle, sofa, washer, wood } from './indoor.js';
 
@@ -123,7 +123,7 @@ export function win(M, x, y, z, w, h, o = {}) {
       M.add('satin', box(0.09, h, 0.08), f, s * (w / 2 + 0.045), 0, 0.03);
       if (o.shut) {
         M.add('satin', box(w * 0.42, h + 0.14, 0.05), o.shut, s * (w * 0.71 + 0.1), 0, 0.028);
-        for (let k = 0; k < 6; k++) M.add('satin', box(w * 0.34, 0.03, 0.02), shade(o.shut, -0.25), s * (w * 0.71 + 0.1), (k - 2.5) * h * 0.155, 0.055);
+        for (let k = 0; k < 2; k++) M.add('satin', new THREE.PlaneGeometry(w * 0.3, h * 0.42), shade(o.shut, -0.2), s * (w * 0.71 + 0.1), (k - 0.5) * h * 0.5, 0.0545);
       }
     }
     M.add('satin', box(0.045, h, 0.05), f, 0, 0, 0.025);
@@ -132,11 +132,11 @@ export function win(M, x, y, z, w, h, o = {}) {
     M.add('satin', box(w + 0.3, 0.06, 0.16), f, 0, -h / 2 - 0.08, 0.07);
     if (o.flowers) {
       M.add('matte', rbox(w + 0.1, 0.2, 0.24, 0.03, 1), '#a5653a', 0, -h / 2 - 0.16, 0.18);
-      const n = Math.round(w / 0.13);
+      const n = Math.round(w / 0.2);
       for (let i = 0; i < n; i++) {
-        const xx = (i - (n - 1) / 2) * 0.13;
-        M.add('matte', new THREE.IcosahedronGeometry(0.09, 1), i % 2 ? '#4f9a44' : '#6cb655', xx, -h / 2 - 0.03, 0.18);
-        M.add('matte', new THREE.IcosahedronGeometry(0.05, 1), [o.flowers, '#ffffff', shade(o.flowers, 0.4)][i % 3], xx + 0.02, -h / 2 + 0.05, 0.23 - (i % 2) * 0.07);
+        const xx = (i - (n - 1) / 2) * 0.2;
+        M.add('matte', ico(0.12, 0), i % 2 ? '#4f9a44' : '#6cb655', xx, -h / 2 - 0.03, 0.18);
+        M.add('matte', ico(0.055, 0), [o.flowers, '#ffffff', shade(o.flowers, 0.4)][i % 3], xx + 0.02, -h / 2 + 0.05, 0.23 - (i % 2) * 0.07);
       }
     }
   });
@@ -207,7 +207,7 @@ export function house(M, seed) {
     for (const s of [1, -1]) {
       M.add('satin', lathe([[0.1, 0.4], [0.1, 0.5], [0.065, 0.55], [0.06, 2.3], [0.1, 2.36], [0.1, 2.44]], 14), WHITE, s * 0.92, 0, 1.18);
       M.add('gloss', lathe([[0, 0.4], [0.13, 0.4], [0.17, 0.68], [0.15, 0.7], [0, 0.68]], 16), '#cf7446', s * 0.72, 0, 0.32);
-      M.add('matte', new THREE.IcosahedronGeometry(0.22, 2), grad(-0.2, 0.2, '#3f8a3c', '#8ccb5e'), s * 0.72, 0.86, 0.32);
+      M.add('matte', ico(0.22, 2), grad(-0.2, 0.2, '#3f8a3c', '#8ccb5e'), s * 0.72, 0.86, 0.32);
     }
     M.add('satin', box(2.3, 0.14, 1.5), WHITE, 0, 2.5, 0.7);
     M.at([0, 0, 0.7, 0, Math.PI / 2, 0], () => gable(M, 1.6, 2.5, 0.7, 2.52, K.roof, K.wall, sd, { over: 0.1 }));
@@ -266,7 +266,7 @@ export function rowhouse(M, seed) {
   }
   M.add('satin', box(w + 0.1, 0.16, d + 0.1), WHITE, 0, 3.42, 0);
   M.add('satin', box(w + 0.24, 0.3, d + 0.24), WHITE, 0, H, 0);
-  for (let i = 0; i < 12; i++) M.add('satin', box(0.16, 0.2, 0.14), shade(S.wall, -0.15), -w / 2 + 0.3 + i * ((w - 0.6) / 11), H - 0.24, F + 0.06);
+  for (let i = 0; i < 8; i++) M.add('satin', box(0.2, 0.2, 0.14), shade(S.wall, -0.15), -w / 2 + 0.3 + i * ((w - 0.6) / 7), H - 0.24, F + 0.06);
   M.add('matte', box(w, 0.04, d), '#8d8a86', 0, H + 0.17, 0);
   // 屋頂的水塔 / 溫室
   if (seed % 2) {
@@ -314,7 +314,7 @@ export function bakery(M) {
     };
     for (let i = 0; i < 9; i++) {
       const t = i / 8, p = at(t), q = at(t + 0.01), s = 0.15 + 0.2 * Math.sin(t * Math.PI);
-      M.add('satin', ball(1, 20, 14), (x, y, z, n, o) => o.set('#c9752c').lerp(C('#f2b765'), smooth(-0.6, 0.7, Math.sin(Math.abs(x) * 3 + 0.4) + n.z * 0.3)), new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.atan2(q.y - p.y, q.x - p.x)), V(0.27, s, s)));
+      M.add('satin', ico(1, 2), (x, y, z, n, o) => o.set('#c9752c').lerp(C('#f2b765'), smooth(-0.6, 0.7, Math.sin(Math.abs(x) * 3 + 0.4) + n.z * 0.3)), new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.atan2(q.y - p.y, q.x - p.x)), V(0.27, s, s)));
     }
     for (const s of [1, -1]) M.add('metal', cyl(0.035, 0.035, 0.7, 8), '#6d747f', s * 0.7, -0.7, 0);
   });
@@ -324,17 +324,72 @@ export function bakery(M) {
 /* 街道設施                                                              */
 /* ------------------------------------------------------------------ */
 export const TREES = [['#2f7a35', '#9bd65a'], ['#3b8a3a', '#c3e266'], ['#c2571f', '#ffbf4d'], ['#d9628c', '#ffd0de']];
-export const treeGeo = (k) => broadleaf(...TREES[k % TREES.length]);
-export { flower, grassTuft, rock, raceBush };
+// 一團樹葉：幾顆低面數的球，法向量朝整團的外側、下暗上亮
+function puff(blobs, low, high, det = 1) {
+  const M = new Model();
+  let y0 = 1e9, y1 = -1e9;
+  const c = V(0, 0, 0);
+  for (const [x, y, z, s] of blobs) {
+    y0 = Math.min(y0, y - s * 0.8);
+    y1 = Math.max(y1, y + s);
+    c.add(V(x, y, z).divideScalar(blobs.length));
+  }
+  const a = C(low), b = C(high);
+  for (const [x, y, z, s] of blobs) {
+    const g = ico(s, det), p = g.attributes.position, n = g.attributes.normal, v = V(0, 0, 0);
+    for (let i = 0; i < p.count; i++) {
+      const k = 1 + (((i * 7919) % 13) / 13 - 0.5) * 0.16;
+      p.setXYZ(i, p.getX(i) * k + x, p.getY(i) * k * 0.9 + y, p.getZ(i) * k + z);
+      v.fromBufferAttribute(p, i).sub(c).normalize().lerp(V(n.getX(i), n.getY(i), n.getZ(i)), 0.5).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    }
+    M.add('matte', g, (px, py, pz, nn, o) => o.copy(a).lerp(b, smooth(0, 1, ((py - y0) / (y1 - y0)) * 0.75 + Math.max(0, nn.y) * 0.25)));
+  }
+  return M;
+}
+// 樹約 3.2 公尺高
+export const treeGeo = (k) => {
+  const M = puff([[0, 2.2, 0, 0.85], [0.62, 1.9, 0.2, 0.6], [-0.6, 1.95, -0.2, 0.62], [0.1, 1.85, -0.6, 0.55], [-0.12, 1.85, 0.6, 0.56]], ...TREES[k % TREES.length]);
+  M.add('matte', K5([[0.26, -0.1], [0.16, 0.2], [0.11, 1.7]]), grad(0, 1.5, '#4e3622', '#8a6340'));
+  return M.geos()[0][1];
+};
+const K5 = (pts) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 6);
+export const bushGeo = (low = '#3a7a34', high = '#8ccb5a', dot) => {
+  const b = [[0, 0.28, 0, 0.42], [0.36, 0.2, 0.1, 0.31], [-0.33, 0.21, -0.1, 0.33]], M = puff(b, low, high);
+  if (dot) for (let i = 0; i < 7; i++) {
+    const [x, y, z, s] = b[i % 3], a = i * 2.4, e = 0.4 + (i % 3) * 0.3;
+    M.add('matte', ico(0.055, 0), dot, x + Math.cos(a) * Math.cos(e) * s, y + Math.sin(e) * s * 0.9, z + Math.sin(a) * Math.cos(e) * s);
+  }
+  return M.geos()[0][1];
+};
+export const stoneGeo = (c = '#b5a896') => new Model().add('matte', new THREE.DodecahedronGeometry(1, 0), (x, y, z, n, o) => o.set(c).multiplyScalar(0.78 + 0.3 * Math.max(0, n.y))).geos()[0][1];
+export const cloudGeo = () => puff([[0, 0.3, 0, 0.6], [0.75, 0.16, 0.1, 0.42], [-0.75, 0.18, -0.05, 0.45], [0.36, 0.5, -0.1, 0.42], [-0.4, 0.46, 0.12, 0.38]], '#c3cfee', '#ffffff').geos()[0][1];
+export { flower, grassTuft };
+// 路邊停的小車：車頭朝 +x
+export function parkedCar(M, c) {
+  M.add('gloss', plate([[-1.75, 0.32], [1.7, 0.32], [1.85, 0.5], [1.8, 0.78], [0.95, 0.92], [-1.6, 0.95], [-1.82, 0.8], [-1.85, 0.45]], 1.6, 0.07), c);
+  M.add('win', plate([[-1.4, 0.9], [0.95, 0.9], [0.4, 1.38], [-1.05, 1.4]], 1.4, 0.05), '#466b80');
+  M.add('gloss', plate([[-1.12, 1.36], [0.46, 1.34], [0.36, 1.44], [-1.0, 1.46]], 1.42, 0.03), c);
+  for (const s of [1, -1]) {
+    for (const x of [-1.1, 1.12]) {
+      M.add('matte', cylZ(0.32, 0.32, 0.2, 14), '#26282f', x, 0.32, s * 0.72);
+      M.add('metal', cylZ(0.18, 0.18, 0.02, 10), '#d9dfe6', x, 0.32, s * 0.825);
+    }
+    M.add('gloss', box(0.07, 1.0, 0.03), c, -0.3, 1.0, s * 0.695);
+    M.add('glow', box(0.03, 0.14, 0.3), '#fff6d2', 1.83, 0.64, s * 0.55);
+    M.add('glow', box(0.03, 0.14, 0.26), '#ff4a3d', -1.85, 0.68, s * 0.57);
+  }
+  for (const s of [1, -1]) M.add('metal', box(0.1, 0.12, 1.62), '#d9dfe6', s * 1.86, 0.42, 0);
+}
 export function picket(M, L) {
   const n = Math.round(L / 0.17);
   for (const y of [0.24, 0.56]) M.add('satin', box(L, 0.07, 0.03), WHITE, 0, y, 0);
   for (let i = 0; i < n; i++) M.add('satin', plate([[-0.045, 0.04], [0.045, 0.04], [0.045, 0.68], [0, 0.77], [-0.045, 0.68]], 0.025, 0.004), WHITE, -L / 2 + (i + 0.5) * (L / n), 0, 0.028);
 }
 export function hedge(M, L, seed = 1) {
-  const r = seeded(seed * 17 + 1), n = Math.round(L / 0.3);
+  const r = seeded(seed * 17 + 1), n = Math.round(L / 0.42);
   M.add('matte', rbox(L, 0.72, 0.5, 0.1, 2), '#3c8038', 0, 0.36, 0);
-  for (let i = 0; i <= n; i++) for (let j = 0; j < 3; j++) M.add('matte', new THREE.IcosahedronGeometry(0.2 + r() * 0.05, 1), grad(-0.2, 0.22, '#3f8a3c', j === 1 ? '#8ccb5e' : '#6cb351'), -L / 2 + i * (L / n), [0.42, 0.72, 0.42][j], [-0.2, 0, 0.2][j]);
+  for (let i = 0; i <= n; i++) for (let j = 0; j < 3; j++) M.add('matte', ico(0.25 + r() * 0.05, 1), grad(-0.2, 0.22, '#3f8a3c', j === 1 ? '#8ccb5e' : '#6cb351'), -L / 2 + i * (L / n), [0.42, 0.72, 0.42][j], [-0.2, 0, 0.2][j]);
 }
 export function lamp(M) {
   const c = '#2f3b46';
@@ -348,7 +403,7 @@ export function lamp(M) {
     M.add('satin', pipe([[0, 2.5, 0], [s * 0.2, 2.62, 0], [s * 0.36, 2.56, 0]], 0.014, 6, 6), c);
     M.add('satin', cyl(0.005, 0.005, 0.2, 4), c, s * 0.36, 2.46, 0);
     M.add('matte', new THREE.SphereGeometry(0.14, 16, 8, 0, TAU, Math.PI / 2, Math.PI / 2), '#8a5531', s * 0.36, 2.32, 0);
-    for (let i = 0; i < 10; i++) M.add('matte', new THREE.IcosahedronGeometry(i % 3 ? 0.055 : 0.07, 1), ['#4f9a44', '#ff6f91', '#ffd23f', '#6cb655', '#ffffff'][i % 5], s * 0.36 + Math.cos(i * 2.4) * 0.12, 2.35 + (i % 3) * 0.025, Math.sin(i * 2.4) * 0.12);
+    for (let i = 0; i < 6; i++) M.add('matte', ico(i % 3 ? 0.075 : 0.09, 0), ['#4f9a44', '#ff6f91', '#ffd23f', '#6cb655', '#ffffff'][i % 5], s * 0.36 + Math.cos(i * 2.4) * 0.12, 2.35 + (i % 3) * 0.025, Math.sin(i * 2.4) * 0.12);
   }
 }
 export function bench(M) {
@@ -386,14 +441,13 @@ export function trash(M) {
 export function flowerBed(M, L, seed) {
   const r = seeded(seed * 13 + 7), cols = [['#ff6f91', '#ffffff'], ['#ffc83d', '#ff8f5a'], ['#9b7bff', '#ffd0de']][seed % 3];
   M.add('matte', rbox(L, 0.16, 0.5, 0.07, 2), '#5f3f2b', 0, 0.04, 0);
-  const n = Math.round(L / 0.055);
+  const n = Math.round(L / 0.14);
   for (let i = 0; i < n; i++) {
     const x = (r() - 0.5) * (L - 0.16), z = (r() - 0.5) * 0.38, h = 0.2 + r() * 0.16;
-    if (i % 2) M.add('matte', new THREE.IcosahedronGeometry(0.075, 1), r() < 0.5 ? '#4f9a44' : '#6cb655', x, 0.14, z);
+    if (i % 2) M.add('matte', ico(0.11, 0), r() < 0.5 ? '#4f9a44' : '#6cb655', x, 0.14, z);
     else {
       M.add('matte', cyl(0.006, 0.007, h, 4), '#4f9a44', x, 0.1 + h / 2, z);
-      for (let k = 0; k < 5; k++) M.add('matte', ball(0.024, 6, 5), cols[i % 4 ? 0 : 1], x + Math.cos(k * 1.257) * 0.03, 0.1 + h, z + Math.sin(k * 1.257) * 0.03, 0, 0, 0, 1, 0.6, 1);
-      M.add('matte', ball(0.018, 6, 5), '#ffe08a', x, 0.11 + h, z);
+      M.add('matte', ico(0.05, 0), cols[i % 4 ? 0 : 1], x, 0.1 + h, z, 0, 0, 0, 1, 0.6, 1);
     }
   }
 }

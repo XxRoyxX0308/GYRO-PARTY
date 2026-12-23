@@ -4,8 +4,7 @@
  * 碰撞用的高度（clear / h）由 levels.js 決定，模型要剛好對上
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { C, FONT, Model, TAU, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, shade, smooth, textured } from './build.js';
-import { lumber, woodMat } from './cargo.js';
+import { C, FONT, Model, TAU, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, shade, smooth, textured, caster, ico } from './build.js';
 import { OAK, WALNUT, WHITE, smallPot } from './indoor.js';
 import { signMat } from './outdoor.js';
 
@@ -66,7 +65,7 @@ export function shelf(M, clear, hw) {
     for (const [d, a, cc] of [[0, 0.15, '#2f6fb3'], [0.034, -0.1, '#d8433f'], [0.068, 0.3, '#f0b23c']]) M.add('satin', rbox(0.2, 0.032, 0.26, 0.004, 1), cc, 0, 0.016 + d, 0, 0, a, 0);
   });
 }
-const wood = (M, w, h, d, x, y, z, c = OAK) => M.add(woodMat(), lumber(d, h, w, 0.008, 0.3), c, x, y, z, 0, Math.PI / 2, 0);
+const wood = (M, w, h, d, x, y, z, c = OAK) => M.add('satin', rbox(w, h, d, 0.012, 1), c, x, y, z);
 // 地下室的低水管
 export function pipes(M, clear, hw) {
   const y = clear + 0.115, red = '#d8604a', L = hw * 2;
@@ -115,8 +114,8 @@ export function signGate(M, clear) {
     M.add('satin', lathe([[0, 0], [0.13, 0], [0.13, 0.1], [0.075, 0.16], [0.06, 0.5], [0.075, 0.54], [0.055, 0.6], [0.05, y + 0.72], [0.085, y + 0.76], [0.085, y + 0.8], [0.04, y + 0.84]], 18), green, 0, 0, s * W);
     M.add('gloss', ball(0.075, 16, 12), '#e3b04b', 0, y + 0.9, s * W);
     M.add('gloss', lathe([[0, 0], [0.17, 0], [0.21, 0.26], [0.225, 0.27], [0.2, 0.29], [0, 0.27]], 20), '#cf7446', 0, 0, s * (W + 0.3));
-    M.add('matte', new THREE.IcosahedronGeometry(0.25, 2), grad(-0.25, 0.25, '#3f8a3c', '#8ccb5e'), 0, 0.5, s * (W + 0.3));
-    for (let i = 0; i < 8; i++) M.add('matte', ball(0.035, 8, 6), i % 2 ? '#ff6f91' : '#ffffff', Math.cos(i * 2.4) * 0.2, 0.52 + (i % 3) * 0.07, s * (W + 0.3) + Math.sin(i * 2.4) * 0.2);
+    M.add('matte', ico(0.25, 1), grad(-0.25, 0.25, '#3f8a3c', '#8ccb5e'), 0, 0.5, s * (W + 0.3));
+    for (let i = 0; i < 6; i++) M.add('matte', ball(0.035, 8, 6), i % 2 ? '#ff6f91' : '#ffffff', Math.cos(i * 2.4) * 0.2, 0.52 + (i % 3) * 0.07, s * (W + 0.3) + Math.sin(i * 2.4) * 0.2);
   }
   M.add('satin', cylZ(0.035, 0.035, W * 2, 12), green, 0, y + 0.72, 0);
   // 木招牌
@@ -205,7 +204,7 @@ const blockTex = () =>
     });
   });
 function block(M, s, k, ...tr) {
-  const g = rbox(s, s, s, s * 0.08, 2), uv = g.attributes.uv, n = uv.count / 6;
+  const g = box(s, s, s), uv = g.attributes.uv, n = uv.count / 6;
   for (let i = 0; i < uv.count; i++) uv.setX(i, ((k + Math.floor(i / n)) % 4) * 0.25 + uv.getX(i) * 0.25);
   M.add(cachedMat('mv-abc', () => textured(blockTex(), { roughness: 0.5 })), g, null, ...tr);
 }
@@ -302,6 +301,9 @@ export function buildVacuum() {
     M.add('gloss', ball(0.014, 12, 9), '#1c1a22', 0.146, 0.114, s * 0.052, 0, 0, 0, 1, 0.6, 1);
   }
   g.add(M.group());
+  const vs = caster(cyl(0.2, 0.2, 0.08, 12));
+  vs.position.y = 0.05;
+  g.add(vs);
   // 旋轉的邊刷
   const brushes = [1, -1].map((s) => {
     const B = new Model();
@@ -311,7 +313,7 @@ export function buildVacuum() {
     g.add(b);
     return b;
   });
-  const led = new THREE.Mesh(ring(0.066, 0.0055, 7, 34).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b5a3c, emissive: 0x2dffa0, emissiveIntensity: 1.5 }));
+  const led = new THREE.Mesh(ring(0.066, 0.0055, 7, 34).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0b5a3c, emissive: 0x2dffa0, emissiveIntensity: 1.5 }));
   led.position.set(-0.045, 0.114, 0);
   g.add(led);
   return { obj: g, led, brushes };
@@ -343,6 +345,8 @@ export function buildDog() {
     M.add('metal', cylX(0.02, 0.02, 0.006, 16), '#f4c64e', 0.088, -0.026, 0);
   });
   g.add(M.group());
+  const ds = caster(limb([[-0.2, 0.2, 0], [0.16, 0.22, 0], [0.26, 0.4, 0]], [0.1, 0.1, 0.08]));
+  g.add(ds);
   const leg = new Model();
   leg.add('matte', limb([[0, 0, 0], [0.004, -0.07, 0], [0, -0.13, 0]], [0.046, 0.034, 0.026], { round: 14, seg: 10 }), (x, y, z, n, o) => o.copy(tan).lerp(wh, smooth(-0.05, -0.07, y)));
   leg.add('matte', ball(0.031, 14, 10), wh, 0.01, -0.14, 0, 0, 0, 0, 1.2, 0.62, 1);

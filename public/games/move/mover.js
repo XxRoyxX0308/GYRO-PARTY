@@ -6,7 +6,7 @@
  * 座標：前 +x、上 +y、右 +z
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { C, TAU, V, ball, cached, clamp, curve, cyl, finish, lathe, lerp, limb, mix, pipe, rbox, ring, shade, skin, slab, smooth } from './build.js';
+import { C, TAU, V, ball, cached, caster, clamp, curve, cyl, finish, lathe, lerp, limb, mix, pipe, rbox, ring, shade, skin, slab, smooth, ico } from './build.js';
 
 const LEG1 = 0.375, LEG2 = 0.375, ANKLE = 0.09; // 大腿、小腿、腳踝離地
 const ARM1 = 0.29, ARM2 = 0.32; // 上臂、前臂（到手套中心）
@@ -174,7 +174,7 @@ function buildHead(hex, P) {
       for (let i = 0; i < 13; i++) for (let j = 0; j < 3; j++) {
         const a = lerp(1.28, TAU - 1.28, (i + (j % 2) * 0.5) / 12.5);
         const p = head(a, 0.22 - j * 0.27);
-        M.add('matte', new THREE.IcosahedronGeometry(0.04, 1), hairC, p.x * 1.03, p.y, p.z * 1.03);
+        M.add('matte', ico(0.045, 0), hairC, p.x * 1.03, p.y, p.z * 1.03);
       }
     } else {
       M.add('matte', skin(head, (u, v) => {
@@ -240,11 +240,11 @@ function buildHat(M, hex, P) {
   } else if (P.hat === 'beanie') {
     // 毛帽：直條紋、反摺、毛球
     const top = (a, b) => head(a, b).multiply(V(1, 1 + 0.1 * smooth(0.4, 1.5, b), 1));
-    M.add('matte', skin(top, (u, v) => [u * TAU, lerp(0.4, 1.56, v)], { nu: 84, nv: 12, off: (u, v) => 0.016 + 0.0045 * Math.cos(u * TAU * 21) * (1 - v * 0.8), closed: true }), (x, y, z, n, o) => o.copy(c).multiplyScalar(0.8 + 0.2 * smooth(0.168, 0.196, Math.hypot(x, z)) + 0.12 * smooth(0.1, 0.18, y)));
-    M.add('matte', skin(top, (u, v) => [u * TAU, lerp(0.34, 0.68, v)], { nu: 84, nv: 6, off: (u, v) => 0.027 + 0.004 * Math.cos(u * TAU * 21) + 0.007 * Math.sin(v * Math.PI), closed: true }), dk);
-    for (let i = 0; i < 26; i++) {
-      const y = 1 - ((i + 0.5) / 26) * 2, a = i * 2.4, r = Math.sqrt(1 - y * y);
-      M.add('matte', new THREE.IcosahedronGeometry(0.017, 1), i % 2 ? '#ffffff' : '#eef1f6', Math.cos(a) * r * 0.026, HR * 1.1 + 0.03 + y * 0.022, Math.sin(a) * r * 0.026);
+    M.add('matte', skin(top, (u, v) => [u * TAU, lerp(0.4, 1.56, v)], { fine: 1, nu: 36, nv: 6, off: (u, v) => 0.016 + 0.006 * Math.cos(u * TAU * 18) * (1 - v * 0.8), closed: true }), (x, y, z, n, o) => o.copy(c).multiplyScalar(0.8 + 0.2 * smooth(0.168, 0.196, Math.hypot(x, z)) + 0.12 * smooth(0.1, 0.18, y)));
+    M.add('matte', skin(top, (u, v) => [u * TAU, lerp(0.34, 0.68, v)], { fine: 1, nu: 36, nv: 3, off: (u, v) => 0.027 + 0.004 * Math.cos(u * TAU * 18) + 0.007 * Math.sin(v * Math.PI), closed: true }), dk);
+    for (let i = 0; i < 12; i++) {
+      const y = 1 - ((i + 0.5) / 12) * 2, a = i * 2.4, r = Math.sqrt(1 - y * y);
+      M.add('matte', ico(0.022, 0), i % 2 ? '#ffffff' : '#eef1f6', Math.cos(a) * r * 0.026, HR * 1.1 + 0.03 + y * 0.022, Math.sin(a) * r * 0.026);
     }
   } else if (P.hat === 'bandana') {
     // 頭巾：白點點、後面打結
@@ -252,7 +252,7 @@ function buildHat(M, hex, P) {
     M.add('matte', skin(head, (u, v) => [u * TAU, lerp(low(u * TAU), 1.56, v)], { nu: 32, nv: 12, off: (u, v) => 0.024 + 0.003 * Math.sin(v * 9 + u * 20), closed: true }), c);
     M.add('matte', skin(head, (u, v) => [u * TAU, lerp(low(u * TAU), low(u * TAU) + 0.13, v)], { nu: 32, nv: 2, off: 0.031, closed: true }), dk);
     for (let j = 0; j < 4; j++) {
-      const n = [11, 9, 6, 1][j];
+      const n = [8, 7, 4, 1][j];
       for (let i = 0; i < n; i++) {
         const a = ((i + (j % 2) * 0.5) / n) * TAU, b = Math.max(low(a) + 0.28, 0.42 + j * 0.34);
         M.add('matte', ball(0.0125, 8, 6), '#ffffff', onSurf(head, a, Math.min(b, 1.5), 0.026).multiply(new THREE.Matrix4().makeScale(0.35, 1, 1)));
@@ -311,12 +311,12 @@ const buildBoot = () =>
 const _d1 = V(0, 0, 0), _d2 = V(0, 0, 0), _n = V(0, 0, 0), _t = V(0, 0, 0), _m = V(0, 0, 0), _p = V(0, 0, 0), _q = V(0, 0, 0);
 class Bendy {
   constructor(prof, L) {
-    const R = (this.R = 14);
+    const R = (this.R = 9);
     const rows = [];
     for (let k = 0; k < prof.length - 1; k++) {
       const [t0, r0, c0] = prof[k], [t1, r1, c1] = prof[k + 1];
       const sl = t1 - t0 < 1e-6 ? null : (r1 - r0) / ((t1 - t0) * L);
-      const n = sl == null ? 1 : Math.max(1, Math.ceil((t1 - t0) / 0.055));
+      const n = sl == null ? 1 : Math.max(1, Math.ceil((t1 - t0) / 0.085));
       for (let i = 0; i <= n; i++) rows.push([lerp(t0, t1, i / n), lerp(r0, r1, i / n), C(c0).lerp(C(c1), i / n), sl == null ? (r1 > r0 ? -1e3 : 1e3) : sl]);
     }
     this.rows = rows;
@@ -429,6 +429,14 @@ export function buildMover(hex, who = 0) {
   headG.scale.setScalar(1.09);
   spine.add(headG);
   headG.add(buildHead(hex, P).group());
+  // 影子：身體、頭、帽子用簡單的橢球代替（手腳的管子自己投影）
+  const sb = caster(ball(0.2));
+  sb.scale.set(0.85, 1.7, 1);
+  sb.position.y = 0.14;
+  spine.add(sb);
+  const hb = caster(ball(P.hat === 'bucket' ? 0.24 : 0.2));
+  if (P.hat === 'bucket') hb.scale.y = 0.75;
+  headG.add(hb);
   const top = new THREE.Object3D(); // 名牌放在這上面
   top.position.y = 0.42;
   headG.add(top);
@@ -460,6 +468,8 @@ export function buildMover(hex, who = 0) {
     dispose() {
       for (const l of legs) l.leg.mesh.geometry.dispose();
       for (const a of arms) a.arm.mesh.geometry.dispose();
+      sb.geometry.dispose();
+      hb.geometry.dispose();
     },
     /*
      * o.hands   兩隻手要抓的位置（g 的本地座標）

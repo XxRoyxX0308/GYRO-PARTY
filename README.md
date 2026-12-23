@@ -434,7 +434,7 @@ public/games/move/           搬家大作戰
   indoor.js                  室內模型：家具、牆上的裝飾、樓梯間設施
   outdoor.js                 戶外模型：房子、商店、街道設施、搬家卡車
   obstacles.js               障礙物：玩具箱、吊櫃、水管、招牌、門框、護欄、掃地機器人、柯基
-  build.js                   建模工具：質感合併、粗細會變的管子、貼在曲面上的布（基本形狀用 race/meshkit.js）
+  build.js                   建模工具：質感合併、低面數形狀、影子替身、粗細會變的管子、貼在曲面上的布
   lang.js                    中英文字串
 public/games/ghost/          鬼屋手電筒
   host.js                    主畫面：流程、光照（房間 × 光照圖）、HUD、結算、電腦幫手、音效

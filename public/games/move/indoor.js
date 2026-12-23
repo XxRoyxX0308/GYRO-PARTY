@@ -3,8 +3,8 @@
  * 每個函式把零件加進 Model。靠牆的東西：背面在 z = 0、朝 +z、寬度沿著 x；y = 0 是地板
  */
 import * as THREE from '../../vendor/three.module.min.js';
-import { C, FONT, TAU, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, seeded, shade, slab, smooth, smoothGeo, textured } from './build.js';
-import { cartonModel, lumber, pottedPlant, woodMat } from './cargo.js';
+import { C, FONT, TAU, ball, box, cachedMat, canvasTex, cyl, cylX, cylZ, grad, lathe, lerp, limb, pipe, plate, rbox, ring, seeded, shade, slab, smooth, smoothGeo, textured, ico } from './build.js';
+import { cartonModel, pottedPlant } from './cargo.js';
 
 const OAK = '#c98d4f', WALNUT = '#8a5531', WHITE = '#fbf8f1', CREAM = '#f4e8d2';
 const BOOKS = ['#d8433f', '#2f6fb3', '#f0b23c', '#3a9273', '#7a55a8', '#ee7f3a', '#28456b', '#f3ead6', '#c2476f'];
@@ -12,10 +12,10 @@ const BOOKS = ['#d8433f', '#2f6fb3', '#f0b23c', '#3a9273', '#7a55a8', '#ee7f3a',
 /* ------------------------------------------------------------------ */
 /* 小零件                                                               */
 /* ------------------------------------------------------------------ */
-const wood = (M, w, h, d, c, x, y, z, ...rot) => M.add(woodMat(), lumber(w, h, d, Math.min(0.012, w / 3, h / 3, d / 3), x * 0.7 + y), c, x, y, z, ...rot);
+const wood = (M, w, h, d, c, x, y, z, ...rot) => M.add('satin', rbox(w, h, d, 0.012, 1), c, x, y, z, ...rot);
 // 直的木料（紋路沿 y）
-const post = (M, w, h, d, c, x, y, z) => M.add(woodMat(), lumber(h, w, d, Math.min(0.012, w / 3, d / 3), x + z), c, x, y, z, 0, 0, Math.PI / 2);
-const cushion = (w, h, d, r) => rbox(w, h, d, r || Math.min(w, h, d) * 0.42, 3);
+const post = (M, w, h, d, c, x, y, z) => M.add('satin', rbox(w, h, d, 0.012, 1), c, x, y, z);
+const cushion = (w, h, d, r) => rbox(w, h, d, r || Math.min(w, h, d) * 0.42, 2);
 const knob = (M, x, y, z, c = '#e3b04b') => M.add('metal', ball(0.016, 12, 9), c, x, y, z);
 const handle = (M, x, y, z, l = 0.12, c = '#b9bfc8', vert = false) => M.at([x, y, z, 0, 0, vert ? Math.PI / 2 : 0], () => M.add('metal', pipe([[-l / 2, 0, 0], [-l / 2, 0, 0.026], [l / 2, 0, 0.026], [l / 2, 0, 0]], 0.0065, 4, 7, false, 0.1), c));
 function books(M, x0, x1, y, z, h, d, r) {
@@ -222,7 +222,7 @@ export function smallPot(M, c, s = 1) {
   M.at([0, 0, 0, 0, 0, 0, s], () => {
     M.add('gloss', lathe([[0, 0], [0.05, 0], [0.066, 0.09], [0.071, 0.095], [0.069, 0.108], [0.06, 0.1]], 20), c);
     M.add('matte', cyl(0.06, 0.06, 0.006, 16), '#4b3021', 0, 0.094, 0);
-    pottedPlant(M, [0, 1, 2, 3, 4, 5, 6].map((i) => [i * 0.9, 0.05 + (i % 3) * 0.035, 0.03, 0.12, 0.035, 0.3 + (i % 2) * 0.4]), { y: 0.095, n: 7, droop: 0.9, lift: 0.5 });
+    pottedPlant(M, [0, 1, 2, 3, 4, 5, 6].map((i) => [i * 0.9, 0.05 + (i % 3) * 0.035, 0.03, 0.12, 0.035, 0.3 + (i % 2) * 0.4]), { y: 0.095, n: 4, droop: 0.9, lift: 0.5 });
   });
 }
 export function consoleTable(M, seed) {
@@ -232,7 +232,7 @@ export function consoleTable(M, seed) {
   for (const s of [1, -1]) {
     M.add('satin', rbox(0.36, 0.095, 0.012, 0.005, 1), shade(c, seed % 2 ? -0.05 : 0.12), s * 0.205, H - 0.08, D - 0.016);
     knob(M, s * 0.205, H - 0.08, D + 0.002);
-    for (const z of [0.045, D - 0.045]) M.add('satin', lathe([[0.012, 0], [0.018, 0.02], [0.014, 0.12], [0.022, 0.4], [0.026, 0.62]], 12), c, s * (W / 2 - 0.07), 0, z);
+    for (const z of [0.045, D - 0.045]) M.add('satin', lathe([[0.012, 0], [0.018, 0.02], [0.014, 0.12], [0.022, 0.4], [0.026, 0.62]], 6), c, s * (W / 2 - 0.07), 0, z);
   }
   wood(M, W - 0.14, 0.02, D - 0.08, OAK, 0, 0.2, D / 2);
   M.at([-0.2, 0.21, D / 2, 0, 0, 0], () => M.add('matte', rbox(0.34, 0.2, 0.18, 0.04, 2), '#d9b98a', 0, 0.1, 0));
@@ -241,22 +241,20 @@ export function consoleTable(M, seed) {
   M.at([0.32, H + 0.017, D / 2], () => {
     M.add('gloss', lathe([[0, 0], [0.05, 0], [0.052, 0.012], [0.02, 0.03], [0.045, 0.09], [0.04, 0.14], [0.012, 0.18], [0.01, 0.22]], 22), '#3f8f8a');
     M.add('glow', lathe([[0.095, 0.2], [0.066, 0.33]], 24), '#ffeebf');
-    M.add('matte', ring(0.095, 0.004, 5, 24).rotateX(Math.PI / 2), '#e3b04b', 0, 0.2, 0);
-    M.add('matte', ring(0.066, 0.004, 5, 24).rotateX(Math.PI / 2), '#e3b04b', 0, 0.33, 0);
+    M.add('matte', cyl(0.096, 0.098, 0.008, 14, true), '#e3b04b', 0, 0.2, 0);
   });
   M.at([-0.28, H + 0.017, D / 2], () => {
     M.add('gloss', lathe([[0, 0], [0.032, 0], [0.05, 0.05], [0.042, 0.11], [0.022, 0.15], [0.03, 0.175]], 20), '#f3eee2');
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05, h = 0.3 + (i % 3) * 0.05, x = Math.cos(a) * 0.07, z = Math.sin(a) * 0.05;
-      M.add('matte', pipe([[0, 0.15, 0], [x * 0.5, h * 0.8, z * 0.5], [x, h, z]], 0.003, 4, 5), '#5c9c4a');
+      M.add('matte', pipe([[0, 0.15, 0], [x * 0.5, h * 0.8, z * 0.5], [x, h, z]], 0.004, 2, 3), '#5c9c4a');
       const col = ['#ff6f91', '#ffc83d', '#ffffff'][i % 3];
-      for (let k = 0; k < 6; k++) M.add('matte', ball(0.015, 6, 4), col, x + Math.cos(k * 1.047) * 0.019, h, z + Math.sin(k * 1.047) * 0.019, 0, 0, 0, 1, 0.6, 1);
-      M.add('matte', ball(0.011, 8, 6), '#f0a030', x, h + 0.007, z);
+      M.add('matte', ico(0.03, 0), col, x, h, z, 0, 0, 0, 1, 0.6, 1);
     }
   });
   // 上方的圓鏡
-  M.add('metal', ring(0.29, 0.02, 10, 44), '#e3b04b', 0, 1.42, 0.022);
-  M.add('win', new THREE.CircleGeometry(0.285, 40), grad(-0.3, 0.3, '#a8cfe0', '#eef9ff'), 0, 1.42, 0.02);
+  M.add('metal', ring(0.29, 0.02, 5, 28), '#e3b04b', 0, 1.42, 0.022);
+  M.add('win', new THREE.CircleGeometry(0.285, 24), grad(-0.3, 0.3, '#a8cfe0', '#eef9ff'), 0, 1.42, 0.02);
 }
 /* 窗戶：窗框、窗台、窗簾；c = 窗簾顏色 */
 export function windowIn(M, w = 1.1, h = 1.0, y = 1.4, c = '#e8794f') {
@@ -275,11 +273,11 @@ export function windowIn(M, w = 1.1, h = 1.0, y = 1.4, c = '#e8794f') {
   if (!c) return;
   // 窗簾：一摺一摺的
   const drape = (x0, x1, y0, y1, tie) => {
-    const pos = [], uv = [], idx = [], N = 26, R = 10;
+    const pos = [], uv = [], idx = [], N = 14, R = 5;
     for (let j = 0; j <= R; j++) for (let i = 0; i <= N; i++) {
       const v = j / R, u = i / N, pinch = 1 - 0.55 * Math.exp(-(((v - 0.42) / 0.16) ** 2));
       const x = lerp(x0, x1, u * lerp(1, pinch, tie));
-      pos.push(x, lerp(y0, y1, v), 0.062 + Math.sin(u * 26) * 0.016);
+      pos.push(x, lerp(y0, y1, v), 0.062 + (i % 2 ? 0.016 : -0.016));
       uv.push(u, v);
       if (i && j) {
         const q = j * (N + 1) + i, k = q - N - 1;
@@ -304,7 +302,7 @@ export function floorPlant(M, seed) {
     M.add('matte', lathe([[0, 0], [0.11, 0], [0.14, 0.05], [0.15, 0.17], [0.135, 0.26], [0.143, 0.275], [0.125, 0.27]], 26), (x, y, z, n, o) => o.set(Math.floor(y * 45) % 2 ? '#d9ae72' : '#c2935a'), 0, 0, 0.16);
     M.at([0, 0, 0.16], () => {
       M.add('matte', limb([[0, 0.2, 0], [0.02, 0.6, 0.01], [-0.02, 1.0, 0]], [0.018, 0.015, 0.009], { round: 8 }), '#8a6340');
-      pottedPlant(M, Array.from({ length: 15 }, (_, i) => [i * 2.4, 0.18 + i * 0.056, 0.05, 0.2 - i * 0.004, 0.075, 0.35 + (i / 15) * 0.6]), { y: 0.24, n: 8, droop: 0.5, lift: 0.3 });
+      pottedPlant(M, Array.from({ length: 9 }, (_, i) => [i * 2.4, 0.18 + i * 0.093, 0.05, 0.21 - i * 0.004, 0.085, 0.35 + (i / 12) * 0.6]), { y: 0.24, n: 3, droop: 0.5, lift: 0.3 });
     });
   } else if (k === 1) {
     // 虎尾蘭
@@ -312,34 +310,34 @@ export function floorPlant(M, seed) {
     M.add('matte', cyl(0.12, 0.12, 0.01, 18), '#4b3021', 0, 0.245, 0.16);
     for (let i = 0; i < 12; i++) {
       const a = i * 2.4, d = 0.02 + (i / 12) * 0.075, h = 0.75 - (i / 12) * 0.34, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      M.add('leaf', limb([[x, 0.24, z], [x * 1.5, 0.24 + h * 0.5, z * 1.5], [x * 2.1, 0.24 + h, z * 2.1]], [0.026, 0.034, 0.003], { round: 8, seg: 10, flat: [1, 0.22], up: [Math.cos(a), 0, Math.sin(a)] }), (xx, y, zz, n, o) => o.set('#2f7a4a').lerp(C('#a8d06a'), smooth(0.2, 0.8, Math.abs(Math.sin(y * 38 + xx * 20))) * 0.55), 0, 0, 0.16);
+      M.add('leaf', limb([[x, 0.24, z], [x * 1.5, 0.24 + h * 0.5, z * 1.5], [x * 2.1, 0.24 + h, z * 2.1]], [0.026, 0.034, 0.003], { round: 5, seg: 5, flat: [1, 0.22], up: [Math.cos(a), 0, Math.sin(a)] }), (xx, y, zz, n, o) => o.set('#2f7a4a').lerp(C('#a8d06a'), smooth(0.2, 0.8, Math.abs(Math.sin(y * 38 + xx * 20))) * 0.55), 0, 0, 0.16);
     }
   } else {
     M.add('matte', lathe([[0, 0], [0.105, 0], [0.13, 0.2], [0.15, 0.205], [0.152, 0.25], [0.13, 0.25]], 24), '#cf7446', 0, 0, 0.16);
     M.add('matte', cyl(0.13, 0.13, 0.01, 18), '#4b3021', 0, 0.23, 0.16);
-    M.at([0, 0, 0.16], () => pottedPlant(M, Array.from({ length: 16 }, (_, i) => [i * 2.4, 0.5 - (i % 4) * 0.1, 0.045 + (i % 3) * 0.02, 0.36, 0.045, 0.9 - (i % 4) * 0.2]), { y: 0.23, n: 12, droop: 1.1, lift: 0.7 }));
+    M.at([0, 0, 0.16], () => pottedPlant(M, Array.from({ length: 9 }, (_, i) => [i * 2.4, 0.5 - (i % 4) * 0.1, 0.045 + (i % 3) * 0.02, 0.36, 0.052, 0.9 - (i % 4) * 0.2]), { y: 0.23, n: 4, droop: 1.1, lift: 0.7 }));
   }
 }
 // 掛衣架 + 傘桶
 export function coatRack(M, seed) {
   wood(M, 0.95, 0.09, 0.025, WALNUT, 0, 1.62, 0.013);
-  for (let i = 0; i < 5; i++) M.add('metal', pipe([[0, 0, 0], [0, -0.01, 0.05], [0, 0.03, 0.065]], 0.007, 4, 6), '#e3b04b', -0.38 + i * 0.19, 1.62, 0.02);
+  for (let i = 0; i < 5; i++) M.add('metal', box(0.014, 0.014, 0.06), '#e3b04b', -0.38 + i * 0.19, 1.62, 0.05);
   const coat = (x, c, l) => {
-    M.add('matte', limb([[x, 1.62, 0.055], [x, 1.5, 0.075], [x, 1.62 - l * 0.6, 0.08], [x, 1.62 - l, 0.075]], [0.03, 0.115, 0.135, 0.15], { round: 18, seg: 16, flat: [1, 0.42], up: [0, 0, 1], capLen: 0.3 }), (xx, y, z, n, o) => o.set(c).multiplyScalar(0.8 + 0.22 * Math.abs(Math.sin(xx * 46))));
-    for (const s of [1, -1]) M.add('matte', limb([[x + s * 0.09, 1.52, 0.075], [x + s * 0.145, 1.3, 0.085], [x + s * 0.14, 1.52 - l * 0.55, 0.095]], [0.045, 0.042, 0.036], { round: 12 }), shade(c, -0.12));
-    for (let k = 0; k < 4; k++) M.add('gloss', cylZ(0.011, 0.011, 0.012, 10), CREAM, x + 0.02, 1.42 - k * 0.09, 0.135);
+    M.add('matte', limb([[x, 1.62, 0.055], [x, 1.5, 0.075], [x, 1.62 - l * 0.6, 0.08], [x, 1.62 - l, 0.075]], [0.03, 0.115, 0.135, 0.15], { round: 10, seg: 6, flat: [1, 0.42], up: [0, 0, 1], capLen: 0.3 }), (xx, y, z, n, o) => o.set(c).multiplyScalar(0.8 + 0.22 * Math.abs(Math.sin(xx * 46))));
+    for (const s of [1, -1]) M.add('matte', limb([[x + s * 0.09, 1.52, 0.075], [x + s * 0.145, 1.3, 0.085], [x + s * 0.14, 1.52 - l * 0.55, 0.095]], [0.045, 0.042, 0.036], { round: 7, seg: 4 }), shade(c, -0.12));
+    for (let k = 0; k < 4; k++) M.add('gloss', box(0.02, 0.02, 0.012), CREAM, x + 0.02, 1.42 - k * 0.09, 0.135);
   };
   coat(-0.27, '#e9b23a', 0.78);
   coat(0.12, '#3d6a9e', 0.66);
   // 圍巾、帽子
-  M.add('matte', limb([[0.38, 1.6, 0.06], [0.37, 1.35, 0.06], [0.375, 1.12, 0.06]], [0.028, 0.045, 0.05], { round: 10, flat: [1, 0.3], up: [0, 0, 1] }), (x, y, z, n, o) => o.set(Math.floor(y * 14) % 2 ? '#e4483c' : '#fbf3df'));
+  M.add('matte', limb([[0.38, 1.6, 0.06], [0.37, 1.35, 0.06], [0.375, 1.12, 0.06]], [0.028, 0.045, 0.05], { round: 6, seg: 7, flat: [1, 0.3], up: [0, 0, 1] }), (x, y, z, n, o) => o.set(Math.floor(y * 14) % 2 ? '#e4483c' : '#fbf3df'));
   M.add('matte', lathe([[0.15, 0], [0.155, 0.008], [0.09, 0.02], [0.085, 0.08], [0, 0.1]], 24), '#d8b071', -0.02, 1.68, 0.09, 1.25, 0, 0);
   // 傘桶
   M.at([0.37, 0, 0.15], () => {
     M.add('metal', lathe([[0, 0.005], [0.09, 0], [0.1, 0.42], [0.105, 0.43], [0.095, 0.43], [0.085, 0.02]], 22), '#8fa3b5');
     for (const [x, z, c, t] of [[0.02, 0.02, '#e4483c', 0.09], [-0.03, -0.02, '#2f6fb3', -0.1]]) {
-      M.add('matte', limb([[x, 0.05, z], [x + t * 0.5, 0.4, z], [x + t, 0.68, z]], [0.012, 0.034, 0.012], { round: 9 }), c);
-      M.add('satin', pipe([[x + t, 0.68, z], [x + t * 1.1, 0.8, z], [x + t * 1.1 + 0.03, 0.835, z], [x + t * 1.1 + 0.055, 0.8, z]], 0.01, 6, 7), WALNUT);
+      M.add('matte', limb([[x, 0.05, z], [x + t * 0.5, 0.4, z], [x + t, 0.68, z]], [0.012, 0.034, 0.012], { round: 6, seg: 4 }), c);
+      M.add('satin', pipe([[x + t, 0.68, z], [x + t * 1.1, 0.8, z], [x + t * 1.1 + 0.03, 0.835, z], [x + t * 1.1 + 0.055, 0.8, z]], 0.01, 5, 4), WALNUT);
     }
   });
 }
@@ -376,7 +374,7 @@ export function rug(M, w, d, c1, c2, c3 = CREAM) {
     M.add('matte', new THREE.CircleGeometry(s, 4).rotateX(-Math.PI / 2), c3, x, 0.0262, 0);
     M.add('matte', new THREE.CircleGeometry(s * 0.66, 4).rotateX(-Math.PI / 2), c1, x, 0.0272, 0);
   }
-  for (const s of [1, -1]) for (let i = 0; i < Math.round(d / 0.05); i++) M.add('matte', box(0.05, 0.008, 0.02), c3, s * (w / 2 + 0.02), 0.008, -d / 2 + 0.025 + i * 0.05);
+  for (const s of [1, -1]) for (let i = 0; i < Math.round(d / 0.12); i++) M.add('matte', new THREE.PlaneGeometry(0.06, 0.06).rotateX(-Math.PI / 2), c3, s * (w / 2 + 0.02), 0.008, -d / 2 + 0.06 + i * 0.12);
 }
 export function sofa(M, c = '#d9694a', w = 2.0) {
   const D = 0.88;
@@ -474,7 +472,8 @@ export function kitchenUnits(M, W = 3.0, c = '#7fb5a6') {
     handle(M, x + (i % 2 ? -1 : 1) * (cw / 2 - 0.06), 0.68, D - 0.022, 0.1, '#e3b04b', true);
   }
   // 磁磚背牆
-  for (let i = 0; i < Math.floor(W / 0.15); i++) for (let j = 0; j < 4; j++) M.add('gloss', box(0.142, 0.114, 0.012), (i * 7 + j * 3) % 5 ? '#ffffff' : '#dcefe9', -W / 2 + 0.075 + i * 0.15, 0.97 + j * 0.122, 0.007);
+  M.add('gloss', box(W, 0.48, 0.012), '#dcefe9', 0, 1.15, 0.004);
+  for (let i = 0; i < Math.floor(W / 0.25); i++) for (let j = 0; j < 2; j++) M.add('gloss', new THREE.PlaneGeometry(0.236, 0.226), '#ffffff', -W / 2 + 0.125 + i * 0.25, 1.03 + j * 0.24, 0.0115);
   // 水槽
   M.at([-W / 2 + 0.62, 0.9, D / 2 + 0.02], () => {
     M.add('metal', rbox(0.56, 0.012, 0.4, 0.005, 1), '#d3d9e0', 0, 0.006, 0);
@@ -518,15 +517,15 @@ export function chair(M, c = OAK) {
   for (const y of [0.68, 0.8, 0.92]) M.add('satin', limb([[-0.17, y, -0.195 - (y - 0.68) * 0.13], [0, y, -0.225 - (y - 0.68) * 0.13], [0.17, y, -0.195 - (y - 0.68) * 0.13]], 0.022, { round: 8, flat: [0.4, 1], up: [0, 1, 0] }), c);
 }
 export function bathtub(M) {
-  const out = (y, k) => Array.from({ length: 28 }, (_, i) => {
-    const a = (i / 28) * TAU, cx = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7, sz = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.75;
+  const out = (y, k) => Array.from({ length: 20 }, (_, i) => {
+    const a = (i / 20) * TAU, cx = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7, sz = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.75;
     return [cx * (0.82 - k), sz * (0.38 - k)];
   });
-  M.add('gloss', rbox(1.64, 0.5, 0.76, 0.18, 4), '#ffffff', 0, 0.32, 0.42);
+  M.add('gloss', rbox(1.64, 0.5, 0.76, 0.18, 2), '#ffffff', 0, 0.32, 0.42);
   M.add('gloss', slab(out(0, 0), 0.05, 0.02), '#ffffff', 0, 0.57, 0.42);
   M.add('gloss', slab(out(0, 0.09), 0.01, 0.002), '#8fd8ee', 0, 0.594, 0.42);
   const r = seeded(4);
-  for (let i = 0; i < 46; i++) M.add('gloss', ball(0.035 + r() * 0.05, 9, 6), i % 4 ? '#ffffff' : '#e6f7ff', -0.6 + r() * 0.75, 0.595 + r() * 0.03, 0.42 + (r() - 0.5) * 0.44);
+  for (let i = 0; i < 12; i++) M.add('gloss', ico(0.075 + r() * 0.05, 1), i % 4 ? '#ffffff' : '#e6f7ff', -0.6 + r() * 0.75, 0.595 + r() * 0.03, 0.42 + (r() - 0.5) * 0.44);
   for (const x of [-0.6, 0.6]) for (const z of [0.14, 0.7]) M.add('metal', ball(0.05, 12, 9), '#e3b04b', x, 0.05, z);
   M.add('metal', pipe([[0.7, 0.58, 0.12], [0.7, 0.8, 0.12], [0.62, 0.86, 0.16], [0.52, 0.8, 0.2]], 0.017, 7, 8), '#e3b04b');
   duck(M, 0.36, 0.6, 0.42, 1);

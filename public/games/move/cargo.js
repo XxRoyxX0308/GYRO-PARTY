@@ -8,7 +8,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { BOARD } from './sim.js';
-import { C, FONT, TAU, V, ball, box, cached, cachedMat, canvasTex, curve, cyl, grad, lathe, lerp, limb, pipe, rbox, ring, rrect, seeded, shade, smooth, smoothGeo, textured } from './build.js';
+import { C, FONT, TAU, V, ball, box, cached, cachedMat, canvasTex, curve, cyl, grad, lathe, lerp, limb, pipe, rbox, ring, rrect, seeded, shade, smooth, smoothGeo, textured, caster, faceBox, ico } from './build.js';
 
 /* ------------------------------------------------------------------ */
 /* 木板                                                                 */
@@ -77,7 +77,9 @@ export function buildBoard() {
       for (const [a, b] of [[0.13, 0.019], [0.019, 0.13], [0.022, 0.022]]) M.add('metal', cyl(0.009, 0.011, 0.007, 10), '#6d747f', x - sx * a, T / 2 + 0.01, z - sz * b);
     }
   });
-  return M.group();
+  const g = M.group();
+  g.add(caster(box(L, T, W)));
+  return g;
 }
 
 /* ------------------------------------------------------------------ */
@@ -207,7 +209,7 @@ const cartonMat = () => cachedMat('mv-carton', () => textured(cartonTex(), { rou
 const CELL = { logo: [0.004, 0.504, 0.496, 0.996], care: [0.504, 0.504, 0.996, 0.996], books: [0.004, 0.004, 0.496, 0.496], lid: [0.504, 0.004, 0.996, 0.496], plain: [0.02, 0.43, 0.48, 0.49] };
 export function cartonModel(M, w, h, d, o = {}) {
   const a = CELL[o.a || 'logo'], b = CELL[o.b || 'care'];
-  M.add(cartonMat(), faceUV(rbox(w, h, d, 0.007, 1), [a, a, CELL.lid, CELL.plain, b, b]), o.tint || '#ffffff', 0, h / 2, 0);
+  M.add(cartonMat(), faceUV(box(w, h, d), [a, a, CELL.lid, CELL.plain, b, b]), o.tint || '#ffffff', 0, h / 2, 0);
   if (o.tape === false) return M;
   const tape = o.tapeCol || '#f3dfb0';
   M.add('gloss', box(w + 0.0036, 0.0025, d * 0.17), tape, 0, h + 0.0008, 0);
@@ -232,8 +234,8 @@ const heavyModel = () =>
     for (const [x, z, ry] of [[s / 2, 0, 0], [-s / 2, 0, Math.PI], [0, s / 2, -Math.PI / 2], [0, -s / 2, Math.PI / 2]]) {
       M.at([x, 0, z, 0, ry, 0], () => {
         const c = Math.abs(x) > 0 ? CELL.books : CELL.logo;
-        M.add(cartonMat(), faceUV(rbox(t, h, s, 0.003, 1), [c, CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain]), '#efd6bb', -t / 2, h / 2, 0);
-        M.add(cartonMat(), faceUV(rbox(0.082, 0.006, s - 0.03, 0.002, 1), [CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain]), '#f7e2c8', 0.034, h - 0.018, 0, 0, 0, -0.72);
+        M.add(cartonMat(), faceUV(faceBox(t, h, s, 0.003, 1), [c, CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain]), '#efd6bb', -t / 2, h / 2, 0);
+        M.add(cartonMat(), faceUV(faceBox(0.082, 0.006, s - 0.03, 0.002, 1), [CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain, CELL.plain]), '#f7e2c8', 0.034, h - 0.018, 0, 0, 0, -0.72);
       });
     }
     M.add('matte', box(s - 0.02, 0.01, s - 0.02), '#8a5c30', 0, 0.02, 0);
@@ -254,7 +256,7 @@ const heavyModel = () =>
 /* 足球：真的 12 個五邊形 + 20 個六邊形                                      */
 /* ------------------------------------------------------------------ */
 const soccerTex = () =>
-  canvasTex('mv-soccer', 1024, 512, (g, w, h) => {
+  canvasTex('mv-soccer', 512, 256, (g, w, h) => {
     const F = (1 + Math.sqrt(5)) / 2;
     const five = [];
     for (const a of [1, -1]) for (const b of [F, -F]) five.push(V(0, a, b), V(a, b, 0), V(b, 0, a));
@@ -263,38 +265,41 @@ const soccerTex = () =>
     for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
       if (five[i].dot(five[j]) > 0.4 && five[j].dot(five[k]) > 0.4 && five[i].dot(five[k]) > 0.4) six.push(five[i].clone().add(five[j]).add(five[k]).normalize());
     }
-    const N = [...five.map((v) => [v, 2.32744]), ...six.map((v) => [v, 2.26728])];
-    const img = g.createImageData(w, h);
+    // 每個點都要跟 32 塊皮比一次，所以全部攤平成數字陣列
+    const N = new Float64Array(96);
+    [...five.map((v) => [v, 2.32744]), ...six.map((v) => [v, 2.26728])].forEach(([v, d], i) => N.set([v.x / d, v.y / d, v.z / d], i * 3));
+    const img = g.createImageData(w, h), px = img.data;
     for (let y = 0; y < h; y++) {
       const ph = ((y + 0.5) / h) * Math.PI, sp = Math.sin(ph), cp = Math.cos(ph);
       for (let x = 0; x < w; x++) {
         const th = ((x + 0.5) / w) * TAU, X = -Math.cos(th) * sp, Z = Math.sin(th) * sp;
         let b0 = -9, b1 = -9, id = 0;
-        for (let i = 0; i < 32; i++) {
-          const [v, d] = N[i], q = (v.x * X + v.y * cp + v.z * Z) / d;
+        for (let i = 0; i < 96; i += 3) {
+          const q = N[i] * X + N[i + 1] * cp + N[i + 2] * Z;
           if (q > b0) {
             b1 = b0;
             b0 = q;
             id = i;
           } else if (q > b1) b1 = q;
         }
-        const e = b0 - b1, black = id < 12;
         // 縫線 + 每一塊皮的邊緣暗一點（看起來鼓鼓的）
-        const seam = smooth(0.004, 0.0085, e), puff = 0.8 + 0.2 * smooth(0.005, 0.06, e);
-        const q = (y * w + x) * 4, base = black ? [38, 41, 54] : [252, 251, 246];
-        for (let k = 0; k < 3; k++) img.data[q + k] = lerp(70, base[k] * puff, seam);
-        img.data[q + 3] = 255;
+        const e = b0 - b1, seam = smooth(0.004, 0.0095, e), puff = (0.8 + 0.2 * smooth(0.005, 0.06, e)) * seam, k0 = 70 * (1 - seam);
+        const q = (y * w + x) * 4, black = id < 36;
+        px[q] = k0 + (black ? 38 : 252) * puff;
+        px[q + 1] = k0 + (black ? 41 : 251) * puff;
+        px[q + 2] = k0 + (black ? 54 : 246) * puff;
+        px[q + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
   });
-const ballModel = () => cached('mv-c-ball', (M) => M.add(cachedMat('mv-soccer', () => textured(soccerTex(), { roughness: 0.34 })), new THREE.SphereGeometry(0.15, 40, 26)));
+const ballModel = () => cached('mv-c-ball', (M) => M.add(cachedMat('mv-soccer', () => textured(soccerTex(), { roughness: 0.34 })), new THREE.SphereGeometry(0.15, 22, 14)));
 
 /* ------------------------------------------------------------------ */
 /* 葉子：中間一條主脈、兩側往下垂，可以有裂口（龜背芋）                           */
 /* ------------------------------------------------------------------ */
 export function leafGeo(L, W, o = {}) {
-  const n = o.n || 14, m = 4;
+  const n = o.n || 11, m = 2;
   const lo = C(o.dark || '#1f6b3a'), hi = C(o.light || '#58b558'), rib = C(o.rib || '#a5d67c');
   const pos = [], col = [], uv = [], idx = [];
   const c = new THREE.Color();
@@ -304,7 +309,7 @@ export function leafGeo(L, W, o = {}) {
     const cut = o.split && t > 0.2 && t < 0.88 && i % 3 === 0 ? 0.52 : 1;
     const x = L * (t - 0.35 * (o.droop || 0.4) * t * t), y = L * ((o.lift || 0.25) * t - (o.droop || 0.4) * t * t);
     for (let j = -m; j <= m; j++) {
-      const k = j / m, a = Math.abs(k), ww = w * (a > 0.45 ? lerp(1, cut, (a - 0.45) / 0.55) : 1);
+      const k = j / m, a = Math.abs(k), ww = w * (a > 0.5 ? cut : 1);
       const back = o.split ? -L * 0.14 * a * a * (1 - t) : 0;
       pos.push(x + back, y - ww * a * a * 0.42 + ww * a * 0.16, ww * k);
       uv.push(t, k);
@@ -327,7 +332,7 @@ export function pottedPlant(M, stems, o = {}) {
   for (const [a, h, out, L, W, tilt] of stems) {
     const cs = Math.cos(a), sn = Math.sin(a);
     const e = [cs * out, y0 + h, sn * out];
-    M.add('satin', limb([[cs * 0.018, y0 - 0.01, sn * 0.018], [cs * out * 0.35, y0 + h * 0.62, sn * out * 0.35], e], [0.0065, 0.0055, 0.004], { round: 6, seg: 8 }), '#5c9c4a');
+    M.add('satin', limb([[cs * 0.018, y0 - 0.01, sn * 0.018], [cs * out * 0.35, y0 + h * 0.62, sn * out * 0.35], e], [0.0065, 0.0055, 0.004], { round: 4, seg: 4 }), '#5c9c4a');
     M.add('leaf', leafGeo(L, W, o), null, new THREE.Matrix4().makeTranslation(...e).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, -a, tilt, 'YZX'))));
   }
 }
@@ -343,7 +348,7 @@ const plantModel = () =>
       M.add('gloss', ball(0.017, 12, 9), '#f2a93b', Math.cos(a) * 0.111, 0.128, Math.sin(a) * 0.111, 0, -a, 0, 0.35, 1, 1);
     }
     M.add('matte', lathe([[0, 0.198], [0.06, 0.196], [0.11, 0.186]], 20), '#4b3021');
-    for (let i = 0; i < 12; i++) M.add('matte', new THREE.IcosahedronGeometry(0.009, 0), i % 3 ? '#5f3f2b' : '#8a6a4c', Math.cos(i * 2.4) * 0.03 * Math.sqrt(i * 0.9), 0.198, Math.sin(i * 2.4) * 0.03 * Math.sqrt(i * 0.9));
+    for (let i = 0; i < 12; i++) M.add('matte', ico(0.009, 0), i % 3 ? '#5f3f2b' : '#8a6a4c', Math.cos(i * 2.4) * 0.03 * Math.sqrt(i * 0.9), 0.198, Math.sin(i * 2.4) * 0.03 * Math.sqrt(i * 0.9));
     pottedPlant(M, [
       [0.2, 0.235, 0.055, 0.17, 0.076, 0.35], [1.5, 0.19, 0.075, 0.155, 0.07, 0.15], [2.7, 0.255, 0.05, 0.165, 0.074, 0.45], [3.9, 0.17, 0.08, 0.15, 0.068, 0.05], [5.1, 0.215, 0.07, 0.16, 0.072, 0.25],
       [0.95, 0.11, 0.08, 0.125, 0.056, -0.1], [3.3, 0.1, 0.085, 0.12, 0.055, -0.15], [4.6, 0.09, 0.08, 0.115, 0.052, -0.15], [2.1, 0.12, 0.085, 0.12, 0.055, -0.1], [5.85, 0.1, 0.085, 0.12, 0.054, -0.1], [1.1, 0.31, 0.02, 0.12, 0.05, 0.9],
@@ -371,9 +376,9 @@ const lampModel = () =>
 const shadeGeo = () =>
   cached('mv-c-shade', (M) => {
     // 打摺的布燈罩
-    const N = 96, pos = [], uv = [], idx = [];
-    for (let j = 0; j <= 6; j++) for (let i = 0; i <= N; i++) {
-      const v = j / 6, a = (i / N) * TAU, r = lerp(0.137, 0.082, v) - 0.004 * Math.sin(v * Math.PI) + (i % 2 ? 0.0022 : -0.0022);
+    const N = 40, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= N; i++) {
+      const v = j / 2, a = (i / N) * TAU, r = lerp(0.137, 0.082, v) - 0.004 * Math.sin(v * Math.PI) + (i % 2 ? 0.0022 : -0.0022);
       pos.push(Math.cos(a) * r, lerp(0.688, 0.878, v), Math.sin(a) * r);
       uv.push(i / N, v);
       if (i && j) {
@@ -457,7 +462,7 @@ const vaseTex = () =>
   });
 const vaseModel = () =>
   cached('mv-c-vase', (M) => {
-    const N = 40, R = 44, pos = [], uv = [], idx = [];
+    const N = 16, R = 20, pos = [], uv = [], idx = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= R; i++) {
       const y = (j / N) * 0.45, a = (i / R) * TAU, r = vaseR(y);
       pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
@@ -506,9 +511,9 @@ const bowlModel = () =>
     M.add('glow', limb([-0.5, -0.2, 0.1, 0.4].map((k) => [Math.cos(0.8) * Math.cos(k) * (BOWL.R + 0.001), BOWL.cy + 0.02 + Math.sin(k) * BOWL.R * 0.85, Math.sin(0.8) * Math.cos(k) * (BOWL.R + 0.001)]), [0.002, 0.006, 0.0065, 0.002], { round: 7, seg: 12, flat: [1, 0.25], up: [0.7, 0, 0.7] }), '#ffffff');
     // 彩色石頭、水草、小城堡
     const cols = ['#ff7b9c', '#ffd166', '#5cc8ff', '#ffffff', '#9b7bff', '#ff9f5a'], r = seeded(5);
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 46; i++) {
       const a = r() * TAU, y = 0.016 + r() * 0.024, d = Math.sqrt(r()) * (bowlR(y, 0.014) - 0.002);
-      M.add('gloss', new THREE.IcosahedronGeometry(0.0085 + r() * 0.004, 1), cols[Math.floor(r() * 6)], Math.cos(a) * d, y, Math.sin(a) * d);
+      M.add('gloss', ico(0.012 + r() * 0.005, 0), cols[Math.floor(r() * 6)], Math.cos(a) * d, y, Math.sin(a) * d);
     }
     for (let k = 0; k < 4; k++) {
       const x = -0.05 + (k % 2) * 0.018, z = -0.045 - k * 0.012, h = 0.1 - k * 0.012;
@@ -553,7 +558,7 @@ const tabby = (f, k0, belly) => (x, y, z, n, o) => {
 const catHead = () =>
   cached('mv-cat-head', (M) => {
     // 頭心在原點，臉朝 +x
-    M.add('matte', ball(0.066, 26, 18), (x, y, z, n, o) => {
+    M.add('matte', new THREE.SphereGeometry(0.066, 16, 11), (x, y, z, n, o) => {
       o.set(FUR);
       if (y > 0.022 && x > -0.02) o.lerp(C(STRIPE), smooth(0.3, 0.7, Math.cos(z * 210)) * smooth(0.03, 0.012, Math.abs(z)));
       if (x < 0.02) o.lerp(C(STRIPE), smooth(0.2, 0.7, Math.sin(y * 150 + 1)) * 0.8);
@@ -674,7 +679,7 @@ export function buildCargo(k) {
   } else if (k === 'lamp') {
     parts.lie = 0.14;
     inner.add(lampModel().group());
-    const shadeMesh = new THREE.Mesh(shadeGeo().geos()[0][1], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xffc861, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+    const shadeMesh = new THREE.Mesh(shadeGeo().geos()[0][1], new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffc861, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
     shadeMesh.castShadow = true;
     inner.add(shadeMesh);
     parts.shade = shadeMesh;
@@ -684,7 +689,7 @@ export function buildCargo(k) {
   } else if (k === 'fish') {
     inner.add(bowlModel().group());
     // 水：跟著魚缸的弧度，水面是平的，會變少
-    const N = 9, R = 32;
+    const N = 5, R = 18;
     const pos = new Float32Array(((N + 1) * (R + 1) + R + 1) * 3), idx = [];
     for (let j = 1; j <= N + 1; j++) for (let i = 1; i <= R; i++) {
       const q = j * (R + 1) + i, w = q - R - 1;
@@ -695,7 +700,7 @@ export function buildCargo(k) {
     wg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     wg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
     wg.setIndex(idx);
-    const water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x4db8f5, transparent: true, opacity: 0.34, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }));
+    const water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x4db8f5, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }));
     water.renderOrder = 2;
     inner.add(water);
     let shown = -1;
@@ -731,5 +736,11 @@ export function buildCargo(k) {
     parts.cat.pose(0, 0, 0);
     inner.add(parts.cat.obj);
   }
+  // 影子的替身
+  const [sr, sh] = { box: [0, 0.26], heavy: [0, 0.26], ball: [0.15, 0], plant: [0.13, 0.42], lamp: [0.1, 0.86], vase: [0.1, 0.44], fish: [0.15, 0.26], plates: [0.15, 0.13], cat: [0.085, 0.26] }[k];
+  const s = caster(k === 'ball' ? ball(sr) : sr ? cyl(k === 'lamp' ? 0.08 : sr, sr, sh, 9) : box(0.28, sh, 0.28));
+  s.position.y = k === 'ball' ? 0.15 : sh / 2;
+  inner.add(s);
+  parts.caster = s;
   return parts;
 }
