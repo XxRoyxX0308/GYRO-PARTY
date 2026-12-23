@@ -1,5 +1,5 @@
 /* 搬家大作戰 — 主畫面（只在 #game-root.g-move 裡生效） */
-.g-move { background: #2b211c; }
+.g-move { background: #c4e6f7; }
 .g-move .mv-gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 
 /* 名牌 */

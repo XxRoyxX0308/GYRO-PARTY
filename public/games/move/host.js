@@ -4,6 +4,7 @@ import './lang.js';
 import { LEVELS, LEVEL_BY_ID, compileLevel } from './levels.js';
 import { createSim, layoutFor, cornerInputs, roleInput, BOARD, CARGO, VMAX, CORNERS } from './sim.js';
 import { buildWorld, buildBoard, buildMover, buildCargo, themeAt, MOVER_H } from './world.js';
+import { envTexture } from './build.js';
 
 const { t: tr } = window.I18N;
 
@@ -111,27 +112,33 @@ export function create(api) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x2b211c);
-  scene.fog = new THREE.Fog(0x2b211c, 18, 46);
+  scene.background = new THREE.Color(0xc4e6f7);
+  scene.fog = new THREE.Fog(0xc4e6f7, 45, 130);
+  // 環境光：陶瓷、金屬、玻璃才會有反光，暗面也不會死黑
+  const env = envTexture({ top: '#cfe0f5', mid: '#a9c0dc', hor: '#f3ead9', ground: '#8f7d68', sun: [0.4, 0.75, 0.35], sunPow: 6, cloud: 0.25, strip: 0.8 });
+  scene.environment = env;
+  scene.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 300);
-  const hemi = new THREE.HemisphereLight(0xfff0dc, 0x5a4636, 1.2);
+  const hemi = new THREE.HemisphereLight(0xfff3e0, 0xc2a488, 0.85);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffe2b8, 1.6);
+  const sun = new THREE.DirectionalLight(0xffe9c6, 1.8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -7;
-  sc.right = sc.top = 7;
+  sc.left = sc.bottom = -9;
+  sc.right = sc.top = 9;
   sc.near = 0.5;
-  sc.far = 30;
-  sun.shadow.bias = -0.0008;
+  sc.far = 34;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.014;
   scene.add(sun);
   scene.add(sun.target);
   let W = 1, H = 1;
+  let quality = 0; // 畫不動時往上加：1 = 解析度降低、2 = 再低一點
   function resize() {
     W = window.innerWidth;
     H = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1, 0.75][quality]));
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
@@ -190,9 +197,6 @@ export function create(api) {
   /* ------------------------------------------------------------------ */
   const board = buildBoard();
   board.rotation.order = 'YZX';
-  board.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
-  });
   scene.add(board);
   let movers = []; // { m (sim mover), mesh, label, ph, trip }
   let cargoMeshes = []; // 依 cargo id
@@ -200,6 +204,7 @@ export function create(api) {
 
   function disposeObj(o) {
     o.traverse((x) => {
+      if (x.isInstancedMesh) x.dispose();
       if (x.geometry) x.geometry.dispose();
       if (x.material) {
         const ms = Array.isArray(x.material) ? x.material : [x.material];
@@ -233,14 +238,15 @@ export function create(api) {
     // 工人
     for (const mv of movers) {
       scene.remove(mv.mesh.obj);
-      disposeObj(mv.mesh.obj);
+      mv.mesh.dispose();
       mv.label.remove();
     }
     movers = R.sim.S.movers.map((m) => {
       const tm = R.team[m.idx];
       const hp = tm && tm.slot >= 0 ? api.players[tm.slot] : null;
       const col = hp ? hp.col.hex : '#9aa4ad';
-      const mesh = buildMover(col);
+      // 一個人玩時前後兩個工人長得不一樣
+      const mesh = buildMover(col, (hp ? hp.slot : 0) + (tm && tm.role === 'solo' && m.role === 'B' ? 1 : 0));
       scene.add(mesh.obj);
       const label = document.createElement('div');
       label.className = 'mv-label';
@@ -655,7 +661,7 @@ export function create(api) {
         // 貓咪跑掉
         o.position.addScaledVector(f.run, dt);
         o.rotation.y = Math.atan2(-f.run.z, f.run.x);
-        if (f.c.catLegs) f.c.catLegs.forEach((lg, k) => (lg.rotation.z = Math.sin(f.t * 20 + k * 1.6) * 0.7));
+        if (f.c.cat) f.c.cat.pose(f.t, 1, 0);
         if (f.t > 3.5) {
           scene.remove(o);
           disposeObj(o);
@@ -750,20 +756,18 @@ export function create(api) {
         c.inner.position.y = 0;
       }
       if (c.ball) c.ball.rotation.set(-it.rollZ, 0, -it.rollX);
-      if (c.water) {
+      if (c.setWater) {
         const w = Math.max(0.04, it.water);
-        c.water.scale.set(1, w, 1);
-        c.water.position.y = 0.015 + 0.145 * w;
-        const fy = w > 0.2 ? 0.05 + 0.2 * w : 0.035;
+        c.setWater(w);
+        const fy = w > 0.25 ? 0.05 + 0.11 * w : 0.055;
         c.fish.position.set(Math.cos(t * 1.4) * 0.05, fy + Math.sin(t * 3) * 0.01, Math.sin(t * 1.4) * 0.05);
-        c.fish.rotation.set(w > 0.2 ? 0 : Math.PI / 2, -t * 1.4 - Math.PI / 2, w > 0.2 ? 0 : Math.sin(t * 12) * 0.4);
+        c.fish.rotation.set(w > 0.25 ? Math.sin(t * 9) * 0.08 : Math.PI / 2, -t * 1.4 - Math.PI / 2, w > 0.25 ? 0 : Math.sin(t * 12) * 0.4);
       }
       if (c.plates) c.plates.forEach((pl, k) => (pl.visible = k < it.plates));
       if (c.cat) {
-        const walk = it.catWalk && it.scared < 0.5;
-        c.catLegs.forEach((lg, k) => (lg.rotation.z = walk ? Math.sin(t * 14 + k * 1.6) * 0.6 : 0));
-        c.cat.scale.y = it.scared > 0.5 ? 0.75 : 1;
-        c.catTail.rotation.z = it.scared > 0.5 ? 0.1 : 0.7 + Math.sin(t * 3) * 0.2;
+        // 自己走、或木板太斜正在滑的時候站起來，不然就坐著
+        const walk = it.scared < 0.5 && (it.catWalk || Math.hypot(it.vu, it.vv) > 0.12);
+        c.cat.pose(t, walk ? 0.4 : 0, it.scared);
       }
       if (c.shade) c.shade.material.emissiveIntensity = it.dmg > 0.3 ? (Math.random() < 0.5 ? 0.1 : 0.7) : 0.6;
     });
@@ -856,7 +860,7 @@ export function create(api) {
     if (R.phase === 'lobby') {
       const ang = t * 0.12;
       const c = board.position;
-      desired.set(c.x + Math.cos(ang) * 5.6, c.y + 3.1, c.z + Math.sin(ang) * 5.6);
+      desired.set(c.x + Math.cos(ang) * 5.3, c.y + 3.9, c.z + Math.sin(ang) * 5.3); // 要比牆高
       look.set(c.x, c.y + 0.2, c.z);
     } else {
       // 在木板正後方偏右一點，跟著木板的方向（平滑轉過去）
@@ -1477,6 +1481,7 @@ export function create(api) {
   /* ------------------------------------------------------------------ */
   let last = now();
   let raf = 0;
+  let slow = 0; // 連續幾秒畫不到 40 格
   let acc = 0;
   let telT = 0, hudT = 0;
   const STEP = 1 / 60;
@@ -1487,6 +1492,18 @@ export function create(api) {
     last = t;
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
+    // 電腦太慢：連續 3 秒畫不到 40 格就降低解析度和影子
+    slow = dt > 1 / 40 && dt < 0.1 ? slow + dt : Math.max(0, slow - dt * 2);
+    if (slow > 3 && quality < 2) {
+      quality++;
+      slow = 0;
+      sun.shadow.mapSize.setScalar(1024);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+      resize();
+    }
     R.phaseT += dt;
     if (!R.sim) return;
 
@@ -1612,7 +1629,7 @@ export function create(api) {
   raf = requestAnimationFrame(frame);
 
   // 測試用掛勾
-  window.__move = { R, players, requestStart, pickLevel, toLobby, showResults };
+  window.__move = { R, players, requestStart, pickLevel, toLobby, showResults, renderer, scene, camera };
 
   return {
     onJoin,
