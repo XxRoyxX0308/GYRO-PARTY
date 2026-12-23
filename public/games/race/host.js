@@ -47,7 +47,7 @@ const TEMPLATE = `
 <div class="race">
   <canvas class="race-gl"></canvas>
   <canvas class="race-hud"></canvas>
-  <aside class="race-panel glass" id="rp">
+  <aside class="race-panel sheet" id="rp">
     <div class="rp-join" id="rp-join"></div>
     <div class="rp-title"><span class="ic">🏎️</span><div><b data-i18n="race.title"></b><small data-i18n="race.tag"></small></div></div>
     <div class="rp-row"><span data-i18n="race.mode"></span><div class="seg" id="rp-mode"></div></div>
@@ -64,7 +64,7 @@ const TEMPLATE = `
   </aside>
   <div class="race-center" id="rc"></div>
   <div class="race-results hidden" id="rr">
-    <div class="results-box glass">
+    <div class="results-box sheet">
       <h2 id="rr-title"></h2>
       <div class="res-list" id="rr-list"></div>
       <div class="res-btns">
@@ -1202,7 +1202,7 @@ export function create(api) {
       g.lineTo(x + Math.sin(c.yaw) * r * 1.7, y - Math.cos(c.yaw) * r * 1.7);
       g.stroke();
       g.fillStyle = '#111';
-      g.font = `900 ${box.big ? 11 : 9}px Arial`;
+      g.font = `900 ${box.big ? 11 : 9}px "GP Display", Arial`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(String(c.rank), x, y + 0.5);
@@ -1222,12 +1222,12 @@ export function create(api) {
         roundRect(g, box.x + 14, y - lh * 0.4, 30, lh * 0.8, 6);
         g.fill();
         g.fillStyle = '#111';
-        g.font = `900 ${lh * 0.5}px Arial Black, Arial`;
+        g.font = `900 ${lh * 0.5}px "GP Display", "Arial Black", Arial`;
         g.textAlign = 'center';
         g.fillText(String(c.rank), box.x + 29, y);
         g.textAlign = 'left';
         g.fillStyle = '#fff';
-        g.font = `700 ${lh * 0.46}px "Microsoft JhengHei", sans-serif`;
+        g.font = `700 ${lh * 0.46}px "GP Display", "GP Display Ext", "Microsoft JhengHei", sans-serif`;
         g.fillText(`${pp.hub.name}${c.fin ? ' 🏁' : ''}`, box.x + 52, y);
       });
     }
@@ -1487,7 +1487,7 @@ export function create(api) {
       if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.1) continue;
       const x = v.x + (tmpV.x * 0.5 + 0.5) * v.w, y = v.y + (-tmpV.y * 0.5 + 0.5) * v.h;
       const fs = clamp(16 * s * (40 / Math.max(20, d)), 9, 18 * s);
-      g.font = `900 ${fs}px "Microsoft JhengHei", Arial`;
+      g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
       const label = `P${o.slot + 1} ${op.hub.name}`;
       const tw = g.measureText(label).width;
       g.globalAlpha = clamp(1.6 - d / 110, 0.35, 1);
@@ -1505,7 +1505,7 @@ export function create(api) {
     const pad = 14 * s;
     g.textBaseline = 'alphabetic';
     g.textAlign = 'left';
-    g.font = `italic 900 ${64 * s}px "Arial Black", Arial`;
+    g.font = `900 ${64 * s}px "GP Display", "Arial Black", Arial`;
     g.lineWidth = 7 * s;
     g.strokeStyle = 'rgba(0,0,0,0.6)';
     const rk = String(c.rank);
@@ -1513,12 +1513,12 @@ export function create(api) {
     g.fillStyle = col;
     g.fillText(rk, v.x + pad, v.y + pad + 56 * s);
     const rw = g.measureText(rk).width;
-    g.font = `italic 900 ${24 * s}px "Arial Black", Arial`;
+    g.font = `900 ${24 * s}px "GP Display", "Arial Black", Arial`;
     g.strokeText(`${RANK_SFX[Math.min(4, c.rank)]}/${S.cars.length}`, v.x + pad + rw + 4, v.y + pad + 56 * s);
     g.fillStyle = '#fff';
     g.fillText(`${RANK_SFX[Math.min(4, c.rank)]}/${S.cars.length}`, v.x + pad + rw + 4, v.y + pad + 56 * s);
     // 名字
-    g.font = `900 ${15 * s}px "Microsoft JhengHei", Arial`;
+    g.font = `900 ${15 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
     g.fillStyle = col;
     roundRect(g, v.x + pad, v.y + pad + 66 * s, g.measureText(pp.hub.name).width + 44 * s, 24 * s, 8 * s);
     g.fill();
@@ -1527,7 +1527,7 @@ export function create(api) {
 
     // 圈數 / 存檔點 / 時間
     g.textAlign = 'right';
-    g.font = `italic 900 ${30 * s}px "Arial Black", Arial`;
+    g.font = `900 ${30 * s}px "GP Display", "Arial Black", Arial`;
     let topTxt;
     if (S.mode === 'race') topTxt = `LAP ${clamp(c.lap, 1, S.laps)}/${S.laps}`;
     else topTxt = `🚩 ${c.cp + 1}/${S.T.cps.length}`;
@@ -1535,19 +1535,19 @@ export function create(api) {
     g.strokeText(topTxt, v.x + v.w - pad, v.y + pad + 30 * s);
     g.fillStyle = '#fff';
     g.fillText(topTxt, v.x + v.w - pad, v.y + pad + 30 * s);
-    g.font = `900 ${18 * s}px "Arial Black", Arial`;
+    g.font = `900 ${18 * s}px "GP Display", "Arial Black", Arial`;
     const tt = fmtTime(c.fin ? c.finT : S.raceT);
     g.strokeText(tt, v.x + v.w - pad, v.y + pad + 56 * s);
     g.fillStyle = c.fin ? '#ffd23f' : '#fff';
     g.fillText(tt, v.x + v.w - pad, v.y + pad + 56 * s);
 
     // 速度
-    g.font = `italic 900 ${38 * s}px "Arial Black", Arial`;
+    g.font = `900 ${38 * s}px "GP Display", "Arial Black", Arial`;
     const spd = String(Math.round(c.speed * 3.6));
     g.strokeText(spd, v.x + v.w - pad - 52 * s, v.y + v.h - pad);
     g.fillStyle = c.boostT > 0 ? '#ffb040' : '#fff';
     g.fillText(spd, v.x + v.w - pad - 52 * s, v.y + v.h - pad);
-    g.font = `900 ${14 * s}px Arial`;
+    g.font = `900 ${14 * s}px "GP Display", Arial`;
     g.fillStyle = '#fff';
     g.fillText('km/h', v.x + v.w - pad, v.y + v.h - pad);
 
@@ -1556,7 +1556,7 @@ export function create(api) {
       const lv = c.driftLv;
       const colD = lv ? `rgb(${DRIFT_COL[lv].join(',')})` : 'rgba(255,255,255,0.7)';
       g.textAlign = 'center';
-      g.font = `italic 900 ${20 * s}px "Arial Black", Arial`;
+      g.font = `900 ${20 * s}px "GP Display", "Arial Black", Arial`;
       g.fillStyle = colD;
       g.fillText(lv ? `DRIFT ${'★'.repeat(lv)}` : 'DRIFT', v.x + v.w / 2, v.y + v.h - pad - 70 * s);
     }
@@ -1580,7 +1580,7 @@ export function create(api) {
       g.textAlign = 'left';
       g.textBaseline = 'alphabetic';
       if (it) {
-        g.font = `900 ${16 * s}px "Microsoft JhengHei", Arial`;
+        g.font = `900 ${16 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
         g.fillStyle = it.col;
         g.fillText(it.name, bx + 74 * s, by + 24 * s);
         for (let k = 0; k < c.held.max; k++) {
@@ -1606,7 +1606,7 @@ export function create(api) {
       g.fillStyle = ch >= 1 ? '#ffd23f' : '#7dff9b';
       roundRect(g, bx + 4 * s, by + 24 * s, 172 * s * ch + 1, 26 * s, 8 * s);
       g.fill();
-      g.font = `900 ${15 * s}px "Microsoft JhengHei", Arial`;
+      g.font = `900 ${15 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
       g.fillStyle = '#fff';
       g.fillText(ch >= 1 ? '🦘 MAX!' : '🦘', bx + 10 * s, by + 43 * s);
     }
@@ -1614,7 +1614,7 @@ export function create(api) {
     // 逆向
     if (c.wrongT > 1 && Math.sin(now() * 8) > -0.3) {
       g.textAlign = 'center';
-      g.font = `900 ${34 * s}px "Microsoft JhengHei", Arial`;
+      g.font = `900 ${34 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
       g.lineWidth = 6 * s;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
       g.strokeText(tr('race.wrongWay'), v.x + v.w / 2, v.y + v.h * 0.32);
@@ -1632,7 +1632,7 @@ export function create(api) {
       const fs = (m.big ? 34 : 24) * s * (0.7 + 0.3 * pop);
       g.globalAlpha = a;
       g.textAlign = 'center';
-      g.font = `900 ${fs}px "Microsoft JhengHei", Arial`;
+      g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
       g.lineWidth = 6 * s;
       g.strokeStyle = 'rgba(0,0,0,0.65)';
       const y = v.y + v.h * 0.42 + i * 42 * s;
@@ -1647,7 +1647,7 @@ export function create(api) {
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(v.x, v.y + v.h * 0.18, v.w, 70 * s);
       g.textAlign = 'center';
-      g.font = `italic 900 ${42 * s}px "Arial Black", Arial`;
+      g.font = `900 ${42 * s}px "GP Display", "Arial Black", Arial`;
       g.fillStyle = '#ffd23f';
       g.fillText(`FINISH ${c.fin}${RANK_SFX[Math.min(4, c.fin)]}`, v.x + v.w / 2, v.y + v.h * 0.18 + 50 * s);
     }
@@ -1660,7 +1660,7 @@ export function create(api) {
     // 斷線
     if (!pp.hub.connected && !pp.hub.virtual) {
       g.textAlign = 'center';
-      g.font = `900 ${18 * s}px "Microsoft JhengHei", Arial`;
+      g.font = `900 ${18 * s}px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial`;
       g.fillStyle = '#ffb3c0';
       g.fillText(tr('race.autopilot'), v.x + v.w / 2, v.y + v.h - pad - 10 * s);
     }
@@ -1680,7 +1680,7 @@ export function create(api) {
       tmpV.project(cam);
       const x = vp.x + (tmpV.x * 0.5 + 0.5) * vp.w, y = vp.y + (-tmpV.y * 0.5 + 0.5) * vp.h;
       const label = `P${c.slot + 1} ${pp.hub.name}${c.stats.squash ? '  🥞×' + c.stats.squash : ''}`;
-      g.font = '900 15px "Microsoft JhengHei", Arial';
+      g.font = '900 15px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial';
       const tw = g.measureText(label).width;
       g.fillStyle = pp.hub.col.hex;
       roundRect(g, x - tw / 2 - 8, y - 13, tw + 16, 24, 8);
@@ -1700,7 +1700,7 @@ export function create(api) {
       const msgs = pp.msgs.filter((m) => now() - m.t < m.dur);
       if (msgs.length) {
         const m = msgs[msgs.length - 1];
-        g.font = '900 18px "Microsoft JhengHei", Arial';
+        g.font = '900 18px "GP Display", "GP Display Ext", "Microsoft JhengHei", Arial';
         g.lineWidth = 5;
         g.strokeStyle = 'rgba(0,0,0,0.6)';
         g.strokeText(m.text, x, y - 26);

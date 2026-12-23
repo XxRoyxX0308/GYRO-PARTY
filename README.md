@@ -356,6 +356,7 @@ Vercel 無法跑 WebSocket，所以線上版自動改用 **PeerJS（WebRTC 點�
 
 | 按鍵 | 哪裡 | 功能 |
 |---|---|---|
+| `←` `→`、`Enter` | 大廳 | 選遊戲、開始 |
 | `1`～`6` | 大廳 | 直接進入第 1～6 個遊戲 |
 | `F` | 任何地方 | 全螢幕 |
 | `M` | 任何地方 | 加入／移除測試玩家（切水果用滑鼠；賽車用方向鍵／WASD、`Shift` 甩尾、`Space` 道具/跳躍；搬家用 `↑` `↓` 抬高／放低、`←` `→` 左右傾、按住 `Space` 走路；鬼屋用滑鼠，按住 `R` 或滑鼠右鍵＝充電；龍舟用 `Space` 划、`A` `D` 左右傾；打鐵用 `J`／`Space` 輕敲、`K` 重擊、`L` 淬火） |
@@ -380,7 +381,7 @@ Vercel 無法跑 WebSocket，所以線上版自動改用 **PeerJS（WebRTC 點�
 
 ## 新增遊戲
 
-1. 在 `public/js/games.js` 加一筆 `{ id, en, icon, color, color2, name, tag, desc, players, hold }`；`name`、`tag`、`desc`、`hold` 可以寫成 `{ zh, en }`
+1. 在 `public/js/games.js` 加一筆 `{ id, color, artY, name, desc, players, hold }`；`name`、`desc`、`hold` 可以寫成 `{ zh, en }`。並放兩張遊戲實際畫面：`public/img/<id>.webp`（1760×880）、`public/img/<id>-s.webp`（480×300）
 2. 建立 `public/games/<id>/host.js`（主畫面）與 `public/games/<id>/pad.js`（手機控制器），都是 ES module，匯出 `create(api)`
 3. 遊戲裡的文字用 `window.I18N`：`I18N.add({ zh: {...}, en: {...} })` 加字串、`I18N.t('key', { n: 3 })` 取字串（可以參考 `games/slice/lang.js`）。
    主畫面傳給手機的訊息不要帶句子，帶 id／key 讓手機用自己的語言顯示
@@ -399,6 +400,9 @@ Vercel 無法跑 WebSocket，所以線上版自動改用 **PeerJS（WebRTC 點�
 server.js                    本機伺服器（HTTP + HTTPS 自簽憑證 + WebSocket 中繼 + HTTP 備援）
 public/index.html            主畫面（大廳 / 選遊戲，各遊戲載入到 #game-root）
 public/controller.html       手機（加入 / 選遊戲，各遊戲的控制器載入到 #pad-root）
+public/css/                  樣式（font.css 字體、hub.css 主畫面與遊戲共用面板、pad.css 手機）
+public/fonts/                介面字體 Chiron GoRound TC（SIL OFL 1.1，只留常用字）
+public/img/                  大廳用的遊戲畫面
 public/js/games.js           遊戲清單
 public/js/i18n.js            多語系（繁中 / English）與平台共用字串
 public/js/hub.js             主畫面平台：連線、QR code、玩家名單、切換遊戲

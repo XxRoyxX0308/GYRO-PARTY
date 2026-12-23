@@ -23,7 +23,7 @@ function loadCss() {
 const TEMPLATE = `
   <canvas class="fg-cv" id="fg-cv"></canvas>
   <div id="fg-lobby" class="layer lobby">
-    <div class="lobby-left glass">
+    <div class="lobby-left sheet">
       <h1 class="title"><span class="t1">FORGE</span><span class="t2" data-i18n="fg.t2"></span></h1>
       <p class="tagline" data-i18n="fg.tagline"></p>
       <div id="fg-join"></div>
@@ -35,7 +35,7 @@ const TEMPLATE = `
         <li data-i18n-html="fg.how5"></li>
       </ul>
     </div>
-    <div class="lobby-right glass">
+    <div class="lobby-right sheet">
       <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="fg-slots"></div>
       <h2 data-i18n="fg.levels"></h2>
@@ -66,7 +66,7 @@ const TEMPLATE = `
   </div>
   <div id="fg-center" class="layer"></div>
   <div id="fg-results" class="layer hidden">
-    <div class="results-box glass fg-res">
+    <div class="results-box sheet fg-res">
       <h2 id="fg-res-title"></h2>
       <div class="fg-res-sub" id="fg-res-sub"></div>
       <div class="fg-stars" id="fg-stars"></div>
@@ -84,7 +84,7 @@ const TEMPLATE = `
   </div>
 `;
 
-const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+const FONT = '"GP Round", "GP Round Ext", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 const GRADE_COL = { S: '#ffd84d', A: '#7dff9e', B: '#7cc8ff', C: '#d9d2c4', D: '#c9925a', X: '#ff6b81' };
 
 export function create(api) {
@@ -972,7 +972,7 @@ export function create(api) {
       g.lineWidth = 5;
       g.stroke();
       g.fillStyle = GRADE_COL[d.grade];
-      g.font = '900 38px "Arial Black", Impact, sans-serif';
+      g.font = '900 38px "GP Display", "Arial Black", sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(d.grade, 0, 2);

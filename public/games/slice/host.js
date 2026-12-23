@@ -18,11 +18,11 @@ const TEMPLATE = `
   <canvas id="bg" class="full"></canvas>
   <canvas id="game" class="full"></canvas>
   <div id="lobby" class="layer lobby">
-    <div class="lobby-left glass">
+    <div class="lobby-left sheet">
       <h1 class="title"><span class="t1">SLICE</span><span class="t2" data-i18n="slice.t2"></span></h1>
       <div id="slice-join"></div>
     </div>
-    <div class="lobby-right glass">
+    <div class="lobby-right sheet">
       <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="slots"></div>
       <div class="round-pick" id="round-pick"><span data-i18n="slice.round"></span>
@@ -39,7 +39,7 @@ const TEMPLATE = `
   </div>
   <div id="center-text" class="layer"></div>
   <div id="results" class="layer hidden">
-    <div class="results-box glass">
+    <div class="results-box sheet">
       <h2 data-i18n="slice.results"></h2>
       <div id="res-list" class="res-list"></div>
       <div class="res-btns">
@@ -1413,7 +1413,7 @@ export function create(api) {
     g.arc(f.x, f.y, rr, -Math.PI / 2, -Math.PI / 2 + TAU * (f.hp / f.maxHp));
     g.stroke();
     const fs = Math.round(f.r * 0.5);
-    g.font = `900 ${fs}px "Arial Black", "Microsoft JhengHei", sans-serif`;
+    g.font = `900 ${fs}px "GP Display", "Arial Black", "Microsoft JhengHei", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineWidth = Math.max(3, fs * 0.18);
@@ -1427,7 +1427,7 @@ export function create(api) {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     if (D.text) {
-      c.font = `900 ${Math.round(size * 0.8)}px "Arial Black", sans-serif`;
+      c.font = `900 ${Math.round(size * 0.8)}px "GP Display", "Arial Black", sans-serif`;
       c.lineWidth = Math.max(3, size * 0.12);
       c.strokeStyle = 'rgba(60,30,0,0.9)';
       c.strokeText(D.icon, x, y + size * 0.04);
@@ -1468,7 +1468,7 @@ export function create(api) {
     drawIcon(g, D, x, y, it.r * 1.05);
     // 名稱
     const fs = Math.max(13, Math.round(it.r * 0.42));
-    g.font = `900 ${fs}px "Microsoft JhengHei", "PingFang TC", sans-serif`;
+    g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Microsoft JhengHei", "PingFang TC", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'top';
     g.lineWidth = Math.max(3, fs * 0.22);
@@ -1716,7 +1716,7 @@ export function create(api) {
       gx.restore();
     }
 
-    gx.font = `900 ${Math.round(Math.max(10, R0 * 0.22) * 1.05)}px "Arial Black", "Microsoft JhengHei", sans-serif`;
+    gx.font = `900 ${Math.round(Math.max(10, R0 * 0.22) * 1.05)}px "GP Display", "Arial Black", "Microsoft JhengHei", sans-serif`;
     gx.textAlign = 'left';
     gx.textBaseline = 'middle';
     gx.lineWidth = 4;
@@ -1867,7 +1867,7 @@ export function create(api) {
       gx.fillStyle = v;
       gx.fillRect(0, 0, W, H);
       gx.globalAlpha = a;
-      gx.font = `900 ${Math.round(R0 * 0.45)}px "Microsoft JhengHei", sans-serif`;
+      gx.font = `900 ${Math.round(R0 * 0.45)}px "GP Display", "GP Display Ext", "Microsoft JhengHei", sans-serif`;
       gx.textAlign = 'center';
       gx.textBaseline = 'top';
       gx.fillStyle = '#80ffdb';
@@ -1879,7 +1879,7 @@ export function create(api) {
       const fs = Math.round(R0 * 0.62 * o.scale * (o.big ? 1 + 0.25 * Math.max(0, 1 - k * 5) : 1));
       gx.save();
       gx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-      gx.font = `900 ${fs}px "Arial Black", "Microsoft JhengHei", "PingFang TC", sans-serif`;
+      gx.font = `900 ${fs}px "GP Display", "Arial Black", "Microsoft JhengHei", "PingFang TC", sans-serif`;
       gx.textAlign = 'center';
       gx.textBaseline = 'middle';
       const y = o.y - k * R0 * (o.big ? 0.8 : 1.4);

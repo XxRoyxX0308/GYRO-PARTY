@@ -748,7 +748,7 @@
         g.lineWidth = r * 0.05;
         g.strokeStyle = '#6b4300';
         g.stroke();
-        g.font = `900 ${Math.round(r * 0.52)}px "Arial Black", sans-serif`;
+        g.font = `900 ${Math.round(r * 0.52)}px "GP Display", "Arial Black", sans-serif`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillStyle = '#5a2a86';

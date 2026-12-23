@@ -23,7 +23,7 @@ function loadCss() {
 const TEMPLATE = `
   <canvas class="gh-cv" id="gh-cv"></canvas>
   <div id="gh-lobby" class="layer lobby">
-    <div class="lobby-left glass">
+    <div class="lobby-left sheet">
       <h1 class="title"><span class="t1">GHOST</span><span class="t2" data-i18n="ghost.t2"></span></h1>
       <p class="tagline" data-i18n="ghost.tagline"></p>
       <div id="gh-join"></div>
@@ -35,7 +35,7 @@ const TEMPLATE = `
         <li data-i18n-html="ghost.how5"></li>
       </ul>
     </div>
-    <div class="lobby-right glass">
+    <div class="lobby-right sheet">
       <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="gh-slots"></div>
       <h2 data-i18n="ghost.levels"></h2>
@@ -59,7 +59,7 @@ const TEMPLATE = `
   </div>
   <div id="gh-center" class="layer"></div>
   <div id="gh-results" class="layer hidden">
-    <div class="results-box glass gh-res">
+    <div class="results-box sheet gh-res">
       <h2 id="gh-res-title"></h2>
       <div class="gh-res-sub" id="gh-res-sub"></div>
       <div class="gh-stars" id="gh-stars"></div>

@@ -290,10 +290,8 @@
       const b = document.createElement('button');
       b.className = 'hub-game';
       b.style.setProperty('--gc', g.color);
-      b.style.setProperty('--gc2', g.color2 || g.color);
-      b.innerHTML = `<span class="hg-ic">${g.icon}</span><span class="hg-t"><small></small><b></b></span><span class="hg-go"></span>`;
+      b.innerHTML = `<img src="img/${g.id}-s.webp" alt=""><b></b>`;
       b.querySelector('b').textContent = pick(g.name);
-      b.querySelector('small').textContent = pick(g.tag) || g.en || '';
       b.onclick = () => {
         api.send({ t: 'pick', id: g.id });
         vibrate(30);
@@ -486,6 +484,7 @@
     });
 
     $('btn-join').addEventListener('click', onJoin);
+    $('sensor-warn').addEventListener('click', () => $('sensor-warn').classList.add('hidden')); // 看完點一下就收起來，不要擋住按鈕
     $('name').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') e.target.blur();
     });

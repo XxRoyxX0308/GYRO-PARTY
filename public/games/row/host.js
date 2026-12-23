@@ -22,7 +22,7 @@ function loadCss() {
 const TEMPLATE = `
   <canvas class="rw-cv" id="rw-cv"></canvas>
   <div id="rw-lobby" class="layer lobby">
-    <div class="lobby-left glass">
+    <div class="lobby-left sheet">
       <h1 class="title"><span class="t1">DRAGON</span><span class="t2" data-i18n="row.t2"></span></h1>
       <p class="tagline" data-i18n="row.tagline"></p>
       <div id="rw-join"></div>
@@ -34,7 +34,7 @@ const TEMPLATE = `
         <li data-i18n-html="row.how5"></li>
       </ul>
     </div>
-    <div class="lobby-right glass">
+    <div class="lobby-right sheet">
       <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="rw-slots"></div>
       <h2 data-i18n="row.levels"></h2>
@@ -62,7 +62,7 @@ const TEMPLATE = `
   <div class="rw-crew" id="rw-crew"></div>
   <div id="rw-center" class="layer"></div>
   <div id="rw-results" class="layer hidden">
-    <div class="results-box glass rw-res">
+    <div class="results-box sheet rw-res">
       <h2 id="rw-res-title"></h2>
       <div class="rw-res-sub" id="rw-res-sub"></div>
       <div class="rw-stars" id="rw-stars"></div>
@@ -700,7 +700,7 @@ export function create(api) {
       const p = toScreen(f.x, f.d);
       const k = f.life / f.max;
       g.globalAlpha = clamp(k * 2, 0, 1);
-      g.font = `900 ${Math.round(f.size * DPR * (1.25 - k * 0.25))}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      g.font = `900 ${Math.round(f.size * DPR * (1.25 - k * 0.25))}px "GP Display", "GP Display Ext", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.lineWidth = 5 * DPR;
@@ -717,7 +717,7 @@ export function create(api) {
   // 對手船的名牌
   function drawTags(S) {
     const fs = Math.round(15 * DPR);
-    g.font = `900 ${fs}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+    g.font = `900 ${fs}px "GP Display", "GP Display Ext", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const b of S.boats) {
@@ -808,13 +808,13 @@ export function create(api) {
     g.textBaseline = 'middle';
     g.fillText('🥁', hitX, y0 + 1);
     if (R.phase === 'lobby') {
-      g.font = `900 ${Math.round(13 * DPR)}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
-      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.font = `900 ${Math.round(16 * DPR)}px "GP Display", "GP Display Ext", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      g.fillStyle = '#fff';
       g.textAlign = 'left';
-      g.fillText(tr('row.practice'), hitX + dr + 10 * DPR, y0 - 1);
+      g.fillText(tr('row.practice'), x0 + 4 * DPR, y0 - 28 * DPR);
     }
     if (S.combo >= 2 && R.phase !== 'lobby') {
-      g.font = `900 ${Math.round(18 * DPR)}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      g.font = `900 ${Math.round(18 * DPR)}px "GP Display", "GP Display Ext", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
       g.fillStyle = '#ffd84d';
       g.textAlign = 'right';
       g.fillText(tr('row.combo', { n: S.combo }), x0 + lw - 10 * DPR, y0 - 12 * DPR);

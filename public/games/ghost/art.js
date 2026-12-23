@@ -1935,7 +1935,7 @@ export function drawThreat(g, gh, kc, t, a) {
   }
   if (k > 0.75) {
     g.globalAlpha = a;
-    g.font = '900 30px "Arial Black", sans-serif';
+    g.font = '900 30px "GP Display", "Arial Black", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#ff4d6d';
@@ -2627,7 +2627,7 @@ export function drawBeamRim(g, b, col, label, t) {
   g.fill();
   // 名牌
   const lx = b.x + b.r * 0.62, ly = b.y - b.r * 0.78;
-  g.font = '900 15px "Arial Black", sans-serif';
+  g.font = '900 15px "GP Display", "Arial Black", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = col;
@@ -2651,7 +2651,7 @@ export function drawDeadBeam(g, b, col, label, t) {
   g.arc(b.x, b.y, 30, 0, TAU);
   g.stroke();
   g.setLineDash([]);
-  g.font = '900 14px "Arial Black", sans-serif';
+  g.font = '900 14px "GP Display", "Arial Black", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = col;

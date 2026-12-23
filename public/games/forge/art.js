@@ -414,7 +414,7 @@ export function drawBackground(g, sky, sign, xA, xB, yA = 0, yB = VH) {
   g.strokeStyle = '#3a2210';
   g.lineWidth = 4;
   g.stroke();
-  g.font = sign.length > 2 ? '900 44px "Arial Black", Impact, sans-serif' : '900 60px "Noto Serif TC", "Noto Sans TC", "Microsoft JhengHei", serif';
+  g.font = sign.length > 2 ? '900 44px "GP Display", "Arial Black", sans-serif' : '900 60px "Noto Serif TC", "Noto Sans TC", "Microsoft JhengHei", serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = 'rgba(255,220,160,0.25)';

@@ -4,29 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GYRO PARTY</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2316181d'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23ffd02e' stroke-width='4'/><path d='M4 19 28 13' stroke='%23fff' stroke-width='4' stroke-linecap='round'/></svg>">
+  <link rel="preload" href="fonts/gp-round.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/font.css">
   <link rel="stylesheet" href="css/hub.css">
 </head>
 <body>
-  <div class="hub-bg" aria-hidden="true">
-    <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
-    <i class="gyro g1"></i><i class="gyro g2"></i>
-  </div>
-
-  <!-- 大廳：加入 + 選遊戲 -->
+  <!-- 大廳：左邊選遊戲、右邊加入 -->
   <div id="hub" class="layer hub">
-    <header class="hub-top" id="hub-top">
-      <h1 class="brand"><span class="t1">GYRO</span><span class="t2">PARTY</span></h1>
-      <p class="brand-sub" data-i18n="hub.tagline"></p>
-      <!-- 大廳時在標題列右邊；進遊戲時 hub.js 會把它移到 body，變成角落的小按鈕 -->
-      <div class="corner-tools" id="corner-tools">
-        <span id="sound-hint" class="tool-btn sound-hint" data-i18n-title="hub.soundOff">🔇</span>
-        <button id="btn-fs" class="tool-btn btn-fs" data-i18n-title="hub.fs">⛶</button>
+    <main class="stage" id="stage">
+      <div class="st-art" id="st-art" aria-hidden="true"></div>
+      <div class="st-band" id="st-band" aria-hidden="true"></div>
+      <h1 class="brand" aria-label="GYRO PARTY"><span class="t1" aria-hidden="true"><i>G</i><i>Y</i><i>R</i><i>O</i></span><span class="t2" aria-hidden="true"><i>P</i><i>A</i><i>R</i><i>T</i><i>Y</i></span></h1>
+      <div class="st-body">
+        <div class="st-info">
+          <div class="st-text">
+            <h2 id="st-name"></h2>
+            <p id="st-desc"></p>
+          </div>
+          <div class="st-go">
+            <button id="st-start" class="st-start"><span data-i18n="hub.play"></span><kbd>Enter</kbd></button>
+            <p id="st-meta"></p>
+          </div>
+        </div>
+        <div class="tiles" id="game-cards"></div>
       </div>
-    </header>
+    </main>
 
-    <main class="hub-main">
-      <section class="hub-join glass" id="join-home">
+    <aside class="side sheet">
+      <header class="side-top" id="hub-top">
+        <h2 data-i18n="hub.scan"></h2>
+        <!-- 進遊戲時 hub.js 會把這塊移到 body，變成角落的小按鈕 -->
+        <div class="corner-tools" id="corner-tools">
+          <span id="sound-hint" class="tool-btn sound-hint" data-i18n-title="hub.soundOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/></svg></span>
+          <button id="btn-fs" class="tool-btn btn-fs" data-i18n-title="hub.fs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+        </div>
+      </header>
+
+      <div class="hub-join" id="join-home">
         <div id="join" class="join">
           <div class="qr-card">
             <canvas id="qr" width="260" height="260"></canvas>
@@ -43,21 +58,17 @@
             <div class="mode-note" id="mode-note"></div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <section class="hub-right">
-        <div class="game-cards" id="game-cards"></div>
-        <div class="hub-players glass">
-          <div class="hp-head"><span data-i18n="hub.players"></span><b id="hub-count">0/4</b></div>
-          <div class="pl-row" id="hub-slots"></div>
-        </div>
+      <section class="hub-players">
+        <div class="hp-head"><span data-i18n="hub.players"></span><b id="hub-count">0/4</b></div>
+        <div class="pl-row" id="hub-slots"></div>
       </section>
-    </main>
+    </aside>
   </div>
 
   <!-- 遊戲畫面（各遊戲自己畫） -->
   <div id="game-root"></div>
-
 
   <div id="hub-loading" class="hub-loading hidden"><div class="spin"></div><span data-i18n="hub.loading"></span></div>
   <div id="hub-toast" class="hub-toast hidden"></div>

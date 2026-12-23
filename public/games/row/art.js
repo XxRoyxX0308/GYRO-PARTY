@@ -887,7 +887,7 @@ export function drawFinishGate(g, C, t, text) {
   g.lineWidth = 4;
   g.strokeRect(c - hw - 40, -d - 22, hw * 2 + 80, 44);
   g.fillStyle = '#ffe9a8';
-  g.font = '900 30px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+  g.font = '900 30px "GP Display", "GP Display Ext", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, c, -d + 1);

@@ -109,7 +109,7 @@ function makeBoxTex() {
   g.strokeStyle = 'rgba(255,255,255,0.9)';
   g.lineWidth = 8;
   g.strokeRect(6, 6, 116, 116);
-  g.font = '900 92px Arial Black, Arial';
+  g.font = '900 92px "GP Display", "Arial Black", Arial';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#fff';

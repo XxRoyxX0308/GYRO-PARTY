@@ -1,0 +1,15 @@
+/*
+ * 介面字體：Chiron GoRound TC（昭源環方，SIL OFL 1.1，授權見 fonts/OFL.txt）
+ *   gp-round.woff2      英數字 + 介面用到的中文字（一開始就載入）
+ *   gp-round-ext.woff2  其他常用中文字（出現在玩家名字、或之後新增的字串時才會下載）
+ * GP Display 是同一個檔案固定用最粗的字重，給標題和分數用。
+ */
+@font-face { font-family: "GP Round"; src: url("../fonts/gp-round.woff2") format("woff2"); font-weight: 500 900; font-display: swap; }
+@font-face { font-family: "GP Round Ext"; src: url("../fonts/gp-round-ext.woff2") format("woff2"); font-weight: 500 900; font-display: swap; }
+@font-face { font-family: "GP Display"; src: url("../fonts/gp-round.woff2") format("woff2"); font-weight: 900; font-display: swap; }
+@font-face { font-family: "GP Display Ext"; src: url("../fonts/gp-round-ext.woff2") format("woff2"); font-weight: 900; font-display: swap; }
+:root {
+  --font: "GP Round", "GP Round Ext", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --display: "GP Display", "GP Display Ext", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}

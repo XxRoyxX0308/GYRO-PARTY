@@ -21,7 +21,7 @@ const TEMPLATE = `
   <canvas class="mv-gl"></canvas>
   <div class="mv-labels" id="mv-labels"></div>
   <div id="mv-lobby" class="layer lobby">
-    <div class="lobby-left glass">
+    <div class="lobby-left sheet">
       <h1 class="title"><span class="t1">MOVING</span><span class="t2" data-i18n="move.t2"></span></h1>
       <p class="tagline" data-i18n="move.tagline"></p>
       <div id="mv-join"></div>
@@ -32,7 +32,7 @@ const TEMPLATE = `
         <li data-i18n-html="move.how4"></li>
       </ul>
     </div>
-    <div class="lobby-right glass">
+    <div class="lobby-right sheet">
       <h2 data-i18n="hub.players"></h2>
       <div class="slots" id="mv-slots"></div>
       <h2 data-i18n="move.levels"></h2>
@@ -60,7 +60,7 @@ const TEMPLATE = `
   </div>
   <div id="mv-center" class="layer"></div>
   <div id="mv-results" class="layer hidden">
-    <div class="results-box glass mv-res">
+    <div class="results-box sheet mv-res">
       <h2 id="mv-res-title"></h2>
       <div class="mv-stars" id="mv-stars"></div>
       <div class="mv-res-stats" id="mv-res-stats"></div>
@@ -1129,7 +1129,7 @@ export function create(api) {
       B: [[2, 3]],
       solo: [[0, 1, 2, 3]],
     };
-    g.font = '900 13px "Arial Black", sans-serif';
+    g.font = '900 13px "GP Display", "Arial Black", sans-serif';
     R.team.forEach((tm) => {
       const hp = tm.slot >= 0 ? api.players[tm.slot] : null;
       const cs = spots[tm.role][0];
@@ -1159,13 +1159,13 @@ export function create(api) {
         g.fillStyle = up ? '#46e08a' : '#3fa9ff';
         g.font = '900 18px sans-serif';
         g.fillText(up ? '▲' : '▼', ax, y + 1);
-        g.font = '900 13px "Arial Black", sans-serif';
+        g.font = '900 13px "GP Display", "Arial Black", sans-serif';
       }
     });
     // 角度
     const deg = Math.round(Math.atan(tilt) * 57.3);
     g.fillStyle = col;
-    g.font = '900 16px "Arial Black", sans-serif';
+    g.font = '900 16px "GP Display", "Arial Black", sans-serif';
     g.fillText(`${deg}°`, cx, 12);
   }
   function roundRect(g, x, y, w, h, r) {

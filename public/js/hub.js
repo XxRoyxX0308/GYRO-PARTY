@@ -28,6 +28,10 @@
   let game = null; // { id, meta, inst }
   let loading = null;
   const mods = {};
+  const fontsReady = Promise.race([
+    Promise.all(['700 20px "GP Round"', '900 20px "GP Display"'].map((f) => document.fonts.load(f))).catch(() => {}),
+    new Promise((res) => setTimeout(res, 3000)),
+  ]);
 
   /* ------------------------------------------------------------------ */
   /* 連線                                                                 */
@@ -150,7 +154,7 @@
     if (!base) return;
     const url = base + (base.includes('?') ? '&' : '?') + 'lang=' + I18N.lang; // 手機預設跟主畫面同一種語言
     $('room-code').textContent = net.code;
-    $('join-url').textContent = base;
+    $('join-url').innerHTML = base.replace(/&/g, '&amp;').replace('/controller', '/<wbr>controller'); // 太長時在這裡換行，不要把房號切斷
     const qr = qrcode(0, 'M');
     qr.addData(url);
     qr.make();
@@ -161,7 +165,7 @@
     const c = cv.getContext('2d');
     c.fillStyle = '#fff';
     c.fillRect(0, 0, cv.width, cv.height);
-    c.fillStyle = '#16101c';
+    c.fillStyle = '#16181d';
     for (let r = 0; r < n; r++) {
       for (let k = 0; k < n; k++) {
         if (qr.isDark(r, k)) c.fillRect((k + 1) * cell, (r + 1) * cell, cell, cell);
@@ -389,30 +393,68 @@
     document.body.classList.toggle('has-players', n > 0);
   }
 
+  // 選單：上面是選到的遊戲，下面一排縮圖。滑過去或按方向鍵＝選，點下去或 Enter＝開始
+  let selId = null;
+  const gameById = (id) => GAMES.find((g) => g.id === id);
   function initCards() {
+    const art = $('st-art');
     const wrap = $('game-cards');
+    art.innerHTML = '';
     wrap.innerHTML = '';
-    wrap.classList.toggle('two-col', GAMES.length === 4); // 4 款遊戲排成 2×2，不要剩一張孤零零在第二排
     GAMES.forEach((g, i) => {
+      const im = document.createElement('img');
+      im.src = `img/${g.id}.webp`;
+      im.alt = '';
+      im.dataset.id = g.id;
+      if (g.artY != null) im.style.setProperty('--py', g.artY + '%');
+      art.appendChild(im);
+
       const b = document.createElement('button');
-      b.className = 'gcard';
-      b.style.setProperty('--gc', g.color);
-      b.style.setProperty('--gc2', g.color2 || g.color);
-      b.innerHTML =
-        `<div class="gc-art">${i < 9 ? `<span class="gc-key">${i + 1}</span>` : ''}<span class="gc-icon">${g.icon}</span></div>` +
-        '<div class="gc-body"><div class="gc-tag"></div><div class="gc-name"></div><p class="gc-desc"></p>' +
-        '<div class="gc-foot"><span class="gc-chip gc-pl"></span><span class="gc-chip gc-hold"></span><span class="gc-play"></span></div></div>';
-      b.querySelector('.gc-tag').textContent = pick(g.tag) || g.en || '';
-      b.querySelector('.gc-name').textContent = pick(g.name);
-      b.querySelector('.gc-desc').textContent = pick(g.desc);
-      b.querySelector('.gc-pl').textContent = `👥 ${g.players}`;
-      const hold = pick(g.hold);
-      b.querySelector('.gc-hold').textContent = hold ? `📱 ${hold}` : '';
-      b.querySelector('.gc-hold').classList.toggle('hidden', !hold);
-      b.querySelector('.gc-play').textContent = t('hub.play');
-      b.onclick = () => startGame(g.id);
+      b.className = 'tile';
+      b.dataset.id = g.id;
+      b.innerHTML = `<span class="im"><img src="img/${g.id}-s.webp" alt=""></span><span class="nm">${i < 9 ? `<i>${i + 1}</i>` : ''}<span></span></span>`;
+      b.querySelector('.nm span').textContent = pick(g.name);
+      b.onpointerenter = (e) => {
+        if (e.pointerType === 'mouse') selectGame(g.id);
+      };
+      b.onfocus = () => {
+        if (b.matches(':focus-visible')) selectGame(g.id);
+      };
+      // 觸控螢幕沒有「滑過去」：第一下選、第二下開始
+      b.onclick = () => (selId === g.id ? startGame(g.id) : selectGame(g.id));
       wrap.appendChild(b);
     });
+    const keep = selId || sessionStorage.getItem('gp-sel');
+    selId = null;
+    selectGame(gameById(keep) ? keep : GAMES[0].id);
+  }
+
+  function setAccent(color) {
+    document.documentElement.style.setProperty('--gc', color);
+  }
+
+  function selectGame(id) {
+    const g = gameById(id);
+    if (!g || selId === id) return;
+    const from = GAMES.findIndex((x) => x.id === selId);
+    const dir = GAMES.indexOf(g) >= from ? 1 : -1;
+    selId = id;
+    sessionStorage.setItem('gp-sel', id);
+    if (!game) setAccent(g.color);
+    $('st-art').querySelectorAll('img').forEach((im) => im.classList.toggle('on', im.dataset.id === id));
+    $('game-cards').querySelectorAll('.tile').forEach((b) => b.classList.toggle('sel', b.dataset.id === id));
+    $('st-name').textContent = pick(g.name);
+    $('st-desc').textContent = pick(g.desc);
+    $('st-meta').textContent = t('hub.meta', { p: g.players, hold: pick(g.hold) });
+    // 斜邊像水平儀一樣晃一下再回正
+    if (from >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const at = (d) => ({ transform: `rotate(${d}deg)` });
+      $('st-band').animate([at(-2.2), at(-2.2 + 2.6 * dir), at(-2.2 - 1.3 * dir), at(-2.2 + 0.6 * dir), at(-2.2)], { duration: 720, easing: 'ease-in-out' });
+    }
+  }
+  function stepGame(d) {
+    const i = GAMES.findIndex((g) => g.id === selId);
+    selectGame(GAMES[(i + d + GAMES.length) % GAMES.length].id);
   }
 
   /* ---- 加入方式（QR code 卡片）可以被遊戲借去放在自己的畫面裡 ---- */
@@ -440,9 +482,12 @@
     if (!meta || loading) return;
     if (game) exitGame(true);
     loading = id;
+    selectGame(id);
+    setAccent(meta.color);
     $('hub-loading').classList.remove('hidden');
     let mod = mods[id];
     try {
+      await fontsReady; // 遊戲會把字畫進 canvas，要等字體好
       if (!mod) mod = mods[id] = await import(new URL(`games/${id}/host.js`, document.baseURI).href);
     } catch (e) {
       console.error(e);
@@ -496,6 +541,7 @@
     sessionStorage.removeItem('gp-game');
     if (switching) return;
     document.body.classList.remove('in-game');
+    if (gameById(selId)) setAccent(gameById(selId).color);
     $('hub-top').appendChild($('corner-tools'));
     $('hub').classList.remove('hidden');
     net.broadcast({ t: 'game', id: null });
@@ -542,7 +588,11 @@
       if (game) {
         if (gameCall('onEscape') !== true) exitGame(false);
       }
-    } else if (!game && /^[1-9]$/.test(k) && GAMES[+k - 1]) startGame(GAMES[+k - 1].id);
+    } else if (!game && !loading && (k === 'arrowleft' || k === 'arrowright')) {
+      e.preventDefault();
+      stepGame(k === 'arrowleft' ? -1 : 1);
+    } else if (!game && k === 'enter' && !(e.target && e.target.closest && e.target.closest('button'))) startGame(selId);
+    else if (!game && /^[1-9]$/.test(k) && GAMES[+k - 1]) startGame(GAMES[+k - 1].id);
   });
   window.addEventListener('keyup', (e) => {
     if (game) gameCall('onKey', e);
@@ -553,6 +603,7 @@
   }, 500);
 
   $('btn-fs').onclick = () => toggleFs();
+  $('st-start').onclick = () => startGame(selId);
 
   // 語言：只在大廳切換（遊戲重新進入時就會用新的語言）
   $('corner-tools').prepend(I18N.switcher());

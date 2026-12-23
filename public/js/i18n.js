@@ -137,6 +137,7 @@
       'doc.pad': 'GYRO PARTY 手機控制器',
 
       'hub.tagline': '體感派對 · 手機就是控制器',
+      'hub.scan': '手機掃描加入',
       'hub.room': '房號',
       'hub.preparing': '準備中…',
       'hub.noQr': '無法產生 QR code',
@@ -144,6 +145,7 @@
       'hub.players': '玩家',
       'hub.pickGame': '選擇遊戲',
       'hub.play': '開始',
+      'hub.meta': '{p} 人，手機{hold}',
       'hub.open': '等待加入',
       'hub.disc': '斷線中',
       'hub.bot': '電腦',
@@ -221,6 +223,7 @@
       'doc.pad': 'GYRO PARTY Controller',
 
       'hub.tagline': 'Motion party · your phone is the controller',
+      'hub.scan': 'Scan to join',
       'hub.room': 'Room',
       'hub.preparing': 'Preparing…',
       'hub.noQr': 'QR code unavailable',
@@ -228,6 +231,7 @@
       'hub.players': 'Players',
       'hub.pickGame': 'Choose a game',
       'hub.play': 'Play',
+      'hub.meta': (v) => `${v.p} players, phone ${v.hold.toLowerCase()}`,
       'hub.open': 'Open slot',
       'hub.disc': 'Offline',
       'hub.bot': 'CPU',
