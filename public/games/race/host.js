@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { TRACKS, compileTrack } from './tracks.js';
 import { createSim } from './sim.js';
 import { CARS, CAR_BY_ID, buildCar } from './cars.js';
-import { ITEM_INFO, makeProp, missileModel, mineModel, bulletModel, itemBoxModel } from './items.js';
+import { ITEM_INFO, makeProp, missileModel, mineModel, bulletModel, itemBoxModel, setItemEnv } from './items.js';
 import { buildTrackScene, buildArenaScene } from './world.js';
 import { CHARGE_T, forwardSpeed } from './physics.js';
 import { trackName } from './lang.js';
@@ -192,6 +192,8 @@ export function create(api) {
 
   const renderer = new THREE.WebGLRenderer({ canvas: cvGL, antialias: true, powerPreference: 'high-performance' });
   renderer.setScissorTest(true);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   let W = 0, H = 0, DPR = 1;
 
   /* ---------------- 狀態 ---------------- */
@@ -363,6 +365,7 @@ export function create(api) {
     c.auto = c.bot;
     R.arena.dropInArena(c);
     const v = ensureVis(pp);
+    v.model.setEnv(arenaWorld.env);
     arenaWorld.scene.add(v.model.group, v.shadow);
   }
 
@@ -376,6 +379,7 @@ export function create(api) {
     if (!R.arena) R.arena = createSim({ kind: 'arena' });
     R.sim = R.arena;
     R.world = arenaWorld;
+    setItemEnv(arenaWorld.env);
     arenaWorld.scene.add(fxRoot);
     smoke.clear();
     glow.clear();
@@ -441,6 +445,7 @@ export function create(api) {
     R.sim = S;
     R.trackT = T;
     R.world = world;
+    setItemEnv(world.env);
     world.scene.add(fxRoot);
     smoke.clear();
     glow.clear();
@@ -460,6 +465,7 @@ export function create(api) {
         v.props[k].obj.removeFromParent();
       }
       v.props = {};
+      v.model.setEnv(world.env);
       world.scene.add(v.model.group, v.shadow);
       pp.cam = null;
       pp.msgs = [];
@@ -1296,7 +1302,10 @@ export function create(api) {
     if (!v) return;
     const m = v.model;
     const g = m.group;
-    if (!g.parent) R.world.scene.add(g, v.shadow);
+    if (!g.parent) {
+      m.setEnv(R.world.env);
+      R.world.scene.add(g, v.shadow);
+    }
     if (c.respawnT > 0) {
       g.visible = false;
       v.shadow.visible = false;
@@ -1371,7 +1380,8 @@ export function create(api) {
     v.shadow.scale.set(ss * 0.7, 1, ss);
     v.shadow.rotation.y = c.yaw;
     v.shadow.position.set(c.x, gy + 0.08, c.z);
-    v.shadow.material.opacity = 0.55 / (1 + hgt * 0.15);
+    // 著地時真正的影子由太陽算，這裡只補車底的暗部；跳起來才加深，看得出落點
+    v.shadow.material.opacity = (c.grounded ? 0.5 : 0.6) / (1 + hgt * 0.15);
 
     // 甩尾火花、輪胎煙、加速尾焰
     if (c.grounded && c.driftOn && c.speed > 6) {
@@ -1838,6 +1848,9 @@ export function create(api) {
         renderer.setViewport(v.x, H - v.y - v.h, v.w, v.h);
         renderer.setScissor(v.x, H - v.y - v.h, v.w, v.h);
         setParticleScale(cam, v.h);
+        const f = 9; // 陰影範圍的中心放在車子前面一點
+        const y = v.pp.cam.yaw;
+        R.world.aimSun(c.x + Math.sin(y) * f, c.y, c.z + Math.cos(y) * f);
         renderer.render(scene, cam);
       }
       L.list.forEach((v, k) => drawView(v, S, cams[k]));
