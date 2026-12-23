@@ -409,6 +409,7 @@ public/js/hub.js             主畫面平台：連線、QR code、玩家名單�
 public/js/pad.js             手機平台：加入、權限、陀螺儀、直向/橫向、載入控制器
 public/js/net.js             連線層（本機 WebSocket / HTTP 備援 / PeerJS）
 public/js/audio.js           Web Audio 合成音效（不需要音檔）
+public/js/warm2d.js          2D 畫布暖身：先在大廳準備好少見的特效，玩到一半才不會卡一下
 public/games/slice/          切水果（host.js、pad.js、sprites.js、lang.js、CSS）
 public/games/race/           體感賽車
   host.js                    主畫面：流程、分割畫面、HUD、小地圖、特效

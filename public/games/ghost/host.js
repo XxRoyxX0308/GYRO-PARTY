@@ -7,6 +7,7 @@ import './lang.js';
 import { LEVELS, LEVEL_BY_ID, compileLevel, VW, VH, GHOST_EMOJI } from './levels.js';
 import { createSim, KID } from './sim.js';
 import * as ART from './art.js';
+import { warmer } from '../../js/warm2d.js';
 
 const { t: tr } = window.I18N;
 
@@ -799,6 +800,11 @@ export function create(api) {
     }
   }
 
+  // 封印解開、鬼現形時才會用到的畫法，先在大廳準備好
+  const warm = warmer([
+    ['rect', 'linear', 1], ['rect', 'ring', 1], ['rect', 'radial', 1], ['star', 'linear', 1],
+    ['star', 'ring', 1], ['oval', 'ring', 1], ['star', 'ring', 0], ['oval', 'ring', 0],
+  ]);
   function render(t, dt) {
     const S = R.sim.S;
     R.shake = Math.max(0, R.shake - dt * 1.8);
@@ -940,6 +946,8 @@ export function create(api) {
       if (b.on) ART.drawBeamRim(g, b, col, `P${b.slot + 1}`, t);
       else if (b.active && b.bat <= 0) ART.drawDeadBeam(g, b, col, `P${b.slot + 1}`, t);
     }
+
+    warm(g, VW / 2, VH / 2);
 
     // 4. 暗角；小孩被嚇到時邊緣一紅
     g.setTransform(1, 0, 0, 1, 0, 0);

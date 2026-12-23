@@ -6,6 +6,7 @@ import './lang.js';
 import { LEVELS, LEVEL_BY_ID, compileCourse, RIVAL_IDS } from './course.js';
 import { createSim, BOAT, LAT, SURGE_T, wrapA } from './sim.js';
 import * as ART from './art.js';
+import { warmer } from '../../js/warm2d.js';
 
 const { t: tr } = window.I18N;
 
@@ -615,6 +616,8 @@ export function create(api) {
     return { x: (W * DPR) / 2 + (x - cam.x) * cam.s, y: (H * DPR) / 2 + (cam.d - d) * cam.s };
   }
 
+  // 「龍騰」的光暈、煙火才會用到的畫法，先在大廳準備好
+  const warm = warmer([['oval', 'ring', 0], ['star', 'linear', 0], ['oval', 'radial', 0]]);
   function render(t, dt) {
     const S = R.sim.S;
     const C = R.C;
@@ -711,6 +714,7 @@ export function create(api) {
     }
     g.globalAlpha = 1;
     if (R.phase !== 'results') drawLane(S);
+    warm(g, cv.width / 2, cv.height / 2);
   }
   const THEME_SUNSET = { festival: true };
 
